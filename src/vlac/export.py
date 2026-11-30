@@ -21,6 +21,7 @@ from .geometry import solution_profiles, blackman_theta
 from .materials import MaterialBank, material_report
 from .modes import Coefficients
 from .profiles import ProfileSolution, target_profiles
+from .targets import coupling_scale
 
 
 def _write_csv(path: Path, fieldnames: list[str], rows: Iterable[dict]) -> None:
@@ -316,6 +317,7 @@ def export_run(
                     "Delta_beta_max, abs(kappa_cross-kappa_target)/kappa_max)"
                 ),
                 "objective_achieved": solution.objective,
+                "target_spec": solution.target_spec,
                 "grid_converged": solution.grid_converged,
                 "grid_history": solution.grid_convergence_history,
                 "optimizer_history": solution.optimizer_history,
@@ -373,7 +375,8 @@ def export_run(
             "w1_input_m": endpoint.w1_input_m,
             "w1_output_m": endpoint.w1_output_m,
             "Delta_beta_max_rad_per_m": endpoint.delta_beta_max_rad_per_m,
-            "kappa_max_rad_per_m": 0.5 * endpoint.delta_beta_max_rad_per_m,
+            "kappa_max_rad_per_m": coupling_scale(endpoint.delta_beta_max_rad_per_m,solution.target_spec),
+            "blackman_target_spec": solution.target_spec,
         },
         "endpoint_search_assumption": {
             "wavelength_policy": "band_edges_only_by_design_assumption",

@@ -59,6 +59,8 @@ class SweepTests(unittest.TestCase):
         fixture=sequential_fixtures.SequentialTests();fixture.setUp()
         self.endpoint=fixture.endpoint
         self.config=load_config(ROOT/'config/native_sweep.json')
+        # These existing contracts intentionally retain the historical targets.
+        self.config.optimizer.target_policy='fixed_ratio_blackman_v1'
         self.config.optimizer.sweep_width_samples=5
         self.config.optimizer.sweep_offset_samples=5
         self.config.optimizer.sweep_samples_max=17

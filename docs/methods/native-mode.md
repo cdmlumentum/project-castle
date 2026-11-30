@@ -26,7 +26,7 @@ For certified transverse domains and meshes, see [Block 0 convergence](block0-co
 
 The native standalone algorithms are alternatives to the adaptive search and Powell optimizer. A sampled-width result is the best feasible directly sampled pair; it does not claim search convergence or a global optimum. The coordinate pattern search terminates when its normalized step becomes sufficiently small or its evaluation budget is exhausted. A budget-limited result needs review.
 
-The package writes block handoff schema 4 and reads compatible schemas 1 and 2. Schema 4 records the profile representation and independent anchor coordinates; experimental schema 3 is not accepted. It caches raw candidates, tracked coefficients and complete matching grids. Python traverses z/wavelength samples in the established tracking order; missing raw solves are sent to MODE in bounded batches. This adds raw-field transfer/storage costs while avoiding repeated eigensolves across grids. See [the v26 execution guide](workflow-runtime.md) for budgets, checkpoints and retained characterization.
+The package writes schema 5 for capacity-target profiles and schema 4 for historical fixed-ratio profiles/endpoints. Compatible schemas 1, 2 and 4 remain readable. Schema 4 records the profile representation and independent anchor coordinates; schema 5 adds an explicit target specification and direct capacity evidence. Experimental schema 3 is not accepted. It caches raw candidates, tracked coefficients and complete matching grids. Python traverses z/wavelength samples in the established tracking order; missing raw solves are sent to MODE in bounded batches. This adds raw-field transfer/storage costs while avoiding repeated eigensolves across grids. See [the v26 execution guide](workflow-runtime.md) for budgets, checkpoints and retained characterization.
 
 The initial local comparison took approximately 75 versus 94 seconds for the Python/native cross-state sample and 98 versus 108 seconds for the bar-state sample. These are single samples under the current machine load. Keep Powell in Python and profile the repeated solve/cache boundary before making a speed-driven migration decision.
 
@@ -45,12 +45,16 @@ Block 2 exports `block2_geometry.json` (fixed dimensions and exact geometry
 anchors for the default method, spline controls for legacy methods), a dense
 geometry CSV, and `block2_target_comparison.{json,csv,png,pdf}`. Sweep runs also
 export `block2_sweep_report.json` containing the sampled optical tables.
-The comparison uses Δβ = βupper − βlower, targets −D cos(θ) and (D/2) sin(θ),
+The comparison uses Δβ = βupper − βlower, targets −D cos(θ) and K sin(θ),
 and the full complex κ residual. Absolute upper/lower β values are included in
 the CSV; the workflow imposes a target on their difference. The JSON reports
 maximum and RMS errors separately at every saved wavelength and verifies the
 reported minimax objective against the coefficients. Plot lines between FDE
 samples are for display; dense analytic targets do not imply dense FDE sampling.
+
+The standard configs use the named [capacity-based coupling target](feasible-kappa.md).
+It measures capacity after selecting widths, freezes K, and reports the original
+ratio shortfall separately. Historical fixed-ratio configs retain K=D/2.
 
 For an eight-hour completion plan, use `block2 --complete-within-seconds 27000
 --max-seconds 28800` with the ordinary endpoint/config/output arguments. The

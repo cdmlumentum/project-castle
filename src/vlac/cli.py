@@ -516,6 +516,10 @@ def _main(argv: list[str] | None = None) -> int:
                     stage.add_argument('--sweep-'+axis+'-samples',type=int,default=None,
                                        help='Initial linear sweep sample count for sweep_anchored_v1.')
                 stage.add_argument('--sweep-samples-max',type=int,default=None,help='Maximum samples per sweep axis.')
+                stage.add_argument('--target-policy',choices=('fixed_ratio_blackman_v1','feasible_kappa_blackman_v1'),default=None,
+                                   help='Blackman coupling amplitude policy; capacity-based targets retain fixed endpoint detuning.')
+                stage.add_argument('--requested-kappa-over-delta',type=float,default=None,help='Requested coupling/detuning amplitude ratio (normally 0.5).')
+                stage.add_argument('--capacity-max-refinements',type=int,default=None,help='Maximum direct offset peak refinement rounds before freezing the target amplitude.')
                 stage.add_argument("--max-refinements",type=int,default=None,help="Override profile grid refinement budget.")
             if number==4:
                 stage.add_argument("--rk4-steps-initial",type=int,default=None)
@@ -653,7 +657,10 @@ def _main(argv: list[str] | None = None) -> int:
                     raise ValueError('Sweep sample overrides require sweep_anchored_v1.')
                 updates = {key:value for key,value in (("max_function_evaluations_per_grid",args.max_evaluations),
                                                       ("complete_within_seconds",args.complete_within_seconds),
-                                                      ("max_grid_refinements",args.max_refinements)) if value is not None}
+                                                      ("max_grid_refinements",args.max_refinements),
+                                                      ("target_policy",args.target_policy),
+                                                      ("requested_kappa_over_delta",args.requested_kappa_over_delta),
+                                                      ("capacity_max_refinements",args.capacity_max_refinements)) if value is not None}
                 updates.update(sweep_overrides)
                 config = replace(config,optimizer=replace(config.optimizer,**updates))
             if number==4:

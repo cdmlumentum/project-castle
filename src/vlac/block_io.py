@@ -20,7 +20,7 @@ from .endpoint_constraints import require_endpoint_constraints
 from .modes import Coefficients
 from .profiles import ProfileSolution, target_profiles
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 MODEL = 'full_width_slabs_v21;negative_to_positive_cross_target'
 COMPLEX_FIELDS = {'beta_upper','beta_lower','beta_plus','beta_minus','delta_beta','delta_pm','delta_12','kappa'}
 OPTIONAL_FLOATS = {'kappa_profile_check','overlap_upper_lower'}
@@ -69,6 +69,11 @@ def physics_signature(config, block):
     if config.solver.calibration is not None:
         signature['block0_certificate_id'] = config.solver.calibration['certificate_id']
     if block>=2:
+        if config.optimizer.target_policy != 'fixed_ratio_blackman_v1':
+            signature['profile_target'] = {'policy':config.optimizer.target_policy,
+                'requested_kappa_over_delta':config.optimizer.requested_kappa_over_delta,
+                'capacity_imaginary_atol_rad_per_m':config.convergence.coefficient_atol_rad_per_m,
+                'capacity_imaginary_rtol':config.convergence.coefficient_rtol}
         signature['length_m'] = config.device.length_m
         signature['grid_convergence_rtol'] = config.device.grid_convergence_rtol
         if config.solver.tracking_method != 'legacy' or config.optimizer.method != 'bounded_powell':
@@ -223,13 +228,28 @@ def validate_solution(solution, endpoint, config):
             from .monotone import is_monotone
             if not is_monotone(values):
                 raise ValueError('Saved profile violates monotone control ordering.')
-    expected = target_profiles(solution.z_m,config.device.length_m,endpoint.delta_beta_max_rad_per_m)
+    from .targets import resolve, FEASIBLE
+    spec = resolve(endpoint.delta_beta_max_rad_per_m,solution.target_spec)
+    if spec['policy'] != config.optimizer.target_policy or spec['requested_kappa_over_delta'] != config.optimizer.requested_kappa_over_delta:
+        raise ValueError('Saved Blackman target policy does not match the requested configuration.')
+    if spec['policy'] == FEASIBLE:
+        from .coupling_capacity import validate_evidence
+        evidence = (solution.sweep_report or {}).get('capacity_selection')
+        if evidence is None:
+            raise ValueError('Capacity targets require their original direct sweep evidence.')
+        measured = validate_evidence(evidence, config)
+        if not np.isclose(measured['capacity_rad_per_m'],spec['capacity_rad_per_m'],rtol=1e-12,atol=1e-9):
+            raise ValueError('Target capacity and direct sweep evidence disagree.')
+        if not np.allclose(np.asarray(evidence['selection_table']['width_m'])[[0,-1]],
+                           [endpoint.w1_input_m,endpoint.w1_output_m],rtol=0,atol=1e-15):
+            raise ValueError('Capacity evidence uses different fixed width endpoints.')
+    expected = target_profiles(solution.z_m,config.device.length_m,endpoint.delta_beta_max_rad_per_m,target_spec=solution.target_spec)
     for actual,target in zip((solution.delta_target_rad_per_m,solution.kappa_target_rad_per_m),expected):
         if actual.shape!=target.shape or not np.allclose(actual,target,rtol=1e-10,atol=1e-6): raise ValueError('Saved coefficient targets are inconsistent.')
     if not np.isfinite(solution.objective) or solution.objective<0: raise ValueError('Saved profile objective is invalid.')
     from .profiles import minimax_objective
     from .optimize import _check_fabrication_constraints
-    actual_objective = minimax_objective(solution.cross_coefficients,solution.z_m,config.device.length_m,endpoint.delta_beta_max_rad_per_m)[0]
+    actual_objective = minimax_objective(solution.cross_coefficients,solution.z_m,config.device.length_m,endpoint.delta_beta_max_rad_per_m,target_spec=solution.target_spec)[0]
     if not np.isclose(solution.objective,actual_objective,rtol=1e-9,atol=1e-7):
         raise ValueError('Saved objective does not match its coefficient grid.')
     if _check_fabrication_constraints(config,width_profile,offset_profile):
@@ -262,7 +282,8 @@ def write_artifact(output, block, config, endpoint, *, solution=None, bar=None, 
     from .runtime import overall_status
     validation = dict(validation or {})
     validation['overall_status'] = overall_status(validation)
-    artifact = {'schema_version':SCHEMA_VERSION,'block':block,'status':'complete','created_utc':datetime.now(timezone.utc).isoformat(),
+    schema = SCHEMA_VERSION if solution is not None and solution.target_spec is not None and solution.target_spec['policy']=='feasible_kappa_blackman_v1' else 4
+    artifact = {'schema_version':schema,'block':block,'status':'complete','created_utc':datetime.now(timezone.utc).isoformat(),
                 'physics_signature':physics_signature(config,block),'config':config.as_dict(),
                 'payload':payload,'validation':validation or {},'source':source or {}}
     artifact['provenance'] = artifact_identity(config)
@@ -274,7 +295,7 @@ def write_artifact(output, block, config, endpoint, *, solution=None, bar=None, 
 
 def _read_artifact(path, block, config):
     artifact = json.loads(path.read_text(encoding='utf-8'))
-    if artifact.get('schema_version') not in {1,2,SCHEMA_VERSION} or artifact.get('block')!=block or artifact.get('status')!='complete':
+    if artifact.get('schema_version') not in {1,2,4,SCHEMA_VERSION} or artifact.get('block')!=block or artifact.get('status')!='complete':
         raise ValueError('Unsupported, incomplete, or wrong-block artifact: '+str(path))
     expected = artifact.pop('sha256',None)
     if expected!=digest(artifact): raise ValueError('Saved artifact checksum mismatch: '+str(path))
@@ -288,6 +309,9 @@ def _read_artifact(path, block, config):
     solution = None
     bar = None
     if block>=2:
+        spec = artifact['payload']['solution'].get('target_spec')
+        if artifact['schema_version'] < 5 and spec is not None and spec.get('policy')!='fixed_ratio_blackman_v1':
+            raise ValueError('Capacity-based Blackman targets require schema 5.')
         if artifact['schema_version'] < 4 and artifact['payload']['solution'].get('anchor_z_m') is not None:
             raise ValueError('Anchor geometry requires schema 4.')
         solution = decode_solution(artifact['payload']['solution'])

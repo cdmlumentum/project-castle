@@ -10,6 +10,7 @@ from .endpoint import EndpointSearchResult
 from .geometry import profile_from_values, blackman_theta, make_geometry
 from .materials import MaterialBank
 from .modes import Coefficients, ModeReference
+from .targets import coupling_scale
 
 
 @dataclass
@@ -28,12 +29,13 @@ class ProfileSolution:
     profile_kind: str = "clamped_cubic_v1"
     anchor_z_m: np.ndarray | None = None
     sweep_report: dict | None = None
+    target_spec: dict | None = None
 
 
-def target_profiles(z_m: np.ndarray, length_m: float, delta_beta_max: float):
+def target_profiles(z_m: np.ndarray, length_m: float, delta_beta_max: float, *, target_spec=None):
     theta = blackman_theta(z_m, length_m)
     delta = -delta_beta_max * np.cos(theta)
-    kappa = 0.5 * delta_beta_max * np.sin(theta)
+    kappa = coupling_scale(delta_beta_max, target_spec) * np.sin(theta)
     return delta, kappa
 
 
@@ -125,10 +127,12 @@ def minimax_objective(
     z_m: np.ndarray,
     length_m: float,
     delta_beta_max: float,
+    *, target_spec=None,
 ) -> tuple[float, np.ndarray, np.ndarray]:
     if delta_beta_max <= 0:
         raise ValueError("Delta_beta_max must be positive before profile optimization.")
-    delta_target, kappa_target = target_profiles(z_m, length_m, delta_beta_max)
+    delta_target, kappa_target = target_profiles(z_m, length_m, delta_beta_max, target_spec=target_spec)
+    kappa_scale = coupling_scale(delta_beta_max, target_spec)
     delta_errors, kappa_errors = [], []
     for row in coefficients:
         delta_errors.append(
@@ -139,7 +143,7 @@ def minimax_objective(
         )
         kappa_errors.append(
             [
-                abs(value.kappa - kappa_target[j]) / (0.5 * delta_beta_max)
+                abs(value.kappa - kappa_target[j]) / kappa_scale
                 for j, value in enumerate(row)
             ]
         )

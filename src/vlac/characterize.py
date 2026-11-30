@@ -14,9 +14,9 @@ def refine(axis):
     return np.sort(np.r_[axis, (axis[:-1]+axis[1:])/2])
 
 
-def interpolation_error(base, actual, z, wavelengths, zz, ww, scale, length):
+def interpolation_error(base, actual, z, wavelengths, zz, ww, scale, length, *, kappa_scale=None):
     error = 0.
-    for name, normalization in (('delta_beta', scale), ('kappa', scale/2)):
+    for name, normalization in (('delta_beta', scale), ('kappa', scale/2 if kappa_scale is None else kappa_scale)):
         values = np.array([[getattr(c, name) for c in row] for row in base], complex)
         expected = np.array([[getattr(c, name) for c in row] for row in actual], complex)
         predicted = []
@@ -36,7 +36,7 @@ def interpolation_error(base, actual, z, wavelengths, zz, ww, scale, length):
 def characterize_profile(backend, config, bank, endpoint, solution, *, progress=None, endpoint_wavelengths_only=False):
     method = 'direct_nested_z_band_edges_v1' if endpoint_wavelengths_only else 'direct_nested_tensor_pchip_v1'
     geometry = geometry_data(config, endpoint, solution)
-    identity = checkpoint_identity(config, 3, {'geometry': geometry['geometry_id'],
+    identity = checkpoint_identity(config, 3, {'geometry': geometry['geometry_id'], 'target_spec': solution.target_spec,
         'sampling': {'initial_wavelengths': config.device.wavelength_samples_initial,
                      'max_z': config.device.z_samples_max, 'max_wavelengths': config.device.wavelength_samples_max},
         'method': method, 'initial_z': solution.z_m, 'initial_wavelengths': solution.wavelengths_m})
@@ -67,8 +67,10 @@ def characterize_profile(backend, config, bank, endpoint, solution, *, progress=
             history.append({'iteration': iteration, 'passed': False, 'reason': 'axis_limit_before_independent_check'})
             break
         checked = evaluate(zz, ww)
+        from .targets import coupling_scale
         errors = {state: interpolation_error(grids[state], checked[state], z, wavelengths, zz, ww,
-                                             endpoint.delta_beta_max_rad_per_m, config.device.length_m) for state in grids}
+                    endpoint.delta_beta_max_rad_per_m, config.device.length_m,
+                    kappa_scale=coupling_scale(endpoint.delta_beta_max_rad_per_m,solution.target_spec)) for state in grids}
         quality = {state: validate_grid(checked[state], replace(solution, z_m=zz, wavelengths_m=ww), config)
                    for state in grids}
         passed = all(v <= config.device.grid_convergence_rtol for v in errors.values()) and all(v['passed'] for v in quality.values())
@@ -78,7 +80,7 @@ def characterize_profile(backend, config, bank, endpoint, solution, *, progress=
         checkpoint.save({'z': z, 'wavelengths': wavelengths, 'grids': grids, 'history': history})
         if passed:
             break
-    result = {'schema_version': 1, 'method': method,
+    result = {'schema_version': 1, 'method': method, 'target_spec': solution.target_spec,
               'geometry_id': geometry['geometry_id'], 'z_m': z.tolist(), 'wavelengths_m': wavelengths.tolist(),
               'cross': coefficient_data(grids['cross']), 'bar': coefficient_data(grids['bar']),
               'validation': {'status': 'passed' if passed else 'review', 'sampling_converged': passed,
@@ -102,6 +104,8 @@ def validate_characterization(value, config, endpoint, solution):
         raise ValueError('Unsupported or corrupt characterization dataset')
     if value['geometry_id'] != geometry_data(config, endpoint, solution)['geometry_id']:
         raise ValueError('Characterization belongs to different frozen geometry')
+    if value.get('target_spec') != solution.target_spec:
+        raise ValueError('Characterization uses different target normalization')
     z, wavelengths = np.asarray(value['z_m']), np.asarray(value['wavelengths_m'])
     endpoint_only = value.get('method')=='direct_nested_z_band_edges_v1'
     if endpoint_only and not np.array_equal(wavelengths,[config.device.wavelength_min_m,config.device.wavelength_max_m]):

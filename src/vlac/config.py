@@ -144,6 +144,11 @@ class ConvergenceConfig:
 @dataclass
 class OptimizerConfig:
     method: str = "bounded_powell"
+    # Omitted fields retain historical handoff semantics. Standard sweep JSONs
+    # explicitly opt into the independently named capacity-based target policy.
+    target_policy: str = 'fixed_ratio_blackman_v1'
+    requested_kappa_over_delta: float = .5
+    capacity_max_refinements: int = 2
     complete_within_seconds: float | None = None
     sweep_width_samples: int = 17
     sweep_offset_samples: int = 17
@@ -318,6 +323,16 @@ class WorkflowConfig:
             raise ValueError("The common field-overlap grid is too small.")
         if o.control_points < 4:
             raise ValueError("Use at least four spline control points per profile.")
+        if o.target_policy not in {'fixed_ratio_blackman_v1','feasible_kappa_blackman_v1'}:
+            raise ValueError('Unknown optimizer.target_policy.')
+        if isinstance(o.requested_kappa_over_delta,bool) or not math.isfinite(o.requested_kappa_over_delta) or o.requested_kappa_over_delta <= 0:
+            raise ValueError('requested_kappa_over_delta must be finite and positive.')
+        if o.target_policy == 'fixed_ratio_blackman_v1' and o.requested_kappa_over_delta != .5:
+            raise ValueError('Historical fixed-ratio targets require requested_kappa_over_delta=0.5.')
+        if o.target_policy == 'feasible_kappa_blackman_v1' and o.method != 'sweep_anchored_v1':
+            raise ValueError('feasible_kappa_blackman_v1 requires sweep_anchored_v1.')
+        if isinstance(o.capacity_max_refinements,bool) or not isinstance(o.capacity_max_refinements,int) or not 0 <= o.capacity_max_refinements <= 5:
+            raise ValueError('capacity_max_refinements must be an integer from 0 to 5.')
         if o.method not in {'bounded_powell','monotone_powell','sequential_width_offset_v1','sweep_anchored_v1'}:
             raise ValueError('optimizer.method must be bounded_powell, monotone_powell, sequential_width_offset_v1 or sweep_anchored_v1.')
         if o.method in {'sequential_width_offset_v1','sweep_anchored_v1'}:
@@ -328,6 +343,11 @@ class WorkflowConfig:
             if not g.d_c2c_bounds_m[0] <= 0 <= g.d_c2c_bounds_m[1]:
                 raise ValueError('Sequential isolated width fitting requires x=0 inside the offset bounds.')
         if o.method == 'sweep_anchored_v1':
+            if o.target_policy == 'feasible_kappa_blackman_v1':
+                import numpy as np
+                initial_z = np.unique(np.r_[np.linspace(0,d.length_m,d.z_samples_initial),d.length_m/2])
+                if 2*len(initial_z)-1 > d.z_samples_max:
+                    raise ValueError('Capacity targets need room for an explicit midpoint and its independent z checks.')
             for name in ('sweep_width_samples','sweep_offset_samples','sweep_samples_max'):
                 value = getattr(o,name)
                 if isinstance(value,bool) or not isinstance(value,int) or not 3 <= value <= 257:

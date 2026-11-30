@@ -109,7 +109,10 @@
     "minimum_control_step_fraction": 0.005,
     "maximum_slope_m_per_m": null,
     "maximum_curvature_per_m": null,
-    "random_seed": 20261120
+    "random_seed": 20261120,
+    "target_policy": "feasible_kappa_blackman_v1",
+    "requested_kappa_over_delta": 0.5,
+    "capacity_max_refinements": 2
   },
   "endpoint_search": {
     "method": "adaptive_1d",

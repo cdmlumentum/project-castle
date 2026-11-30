@@ -43,6 +43,16 @@ Use a short, stable ID such as `REF-001`. In **Relevance to workflow**, name the
   design. The finite-grid minimax path, table checks and PCHIP representation are
   explicitly named project alternatives, not algorithms claimed from those papers.
 
+## Capacity-based Blackman targets (2026-11-30)
+
+- REF-002, equations (3)-(7), specifies separate detuning and coupling amplitudes
+  and the reference ratio kappa_max/delta_beta_max=0.5. REF-004 supplies the
+  vertical width/separation context. The
+  [feasible-kappa policy](../methods/feasible-kappa.md) measures sampled capacity,
+  preserves D and freezes a smaller coupling target when necessary. This is an
+  explicitly named project alternative, not a method or performance guarantee
+  attributed to those papers. It preserves existing transverse-convergence limits.
+
 ## Consistent slab reference (v0.27.1, 2026-11-27)
 
 - REF-016: local MODE background diagnostic, 56 fresh solves, November 27, 2026:

@@ -377,6 +377,8 @@ def _check_profile(run, config, endpoint, solution, geometry, lower, profile, li
     coarse = np.asarray(run.plan['coarse_z_m'])
     w, d = solution_profiles(config, solution)
     scale = endpoint.delta_beta_max_rad_per_m
+    from .targets import coupling_scale
+    kappa_scale = coupling_scale(scale,solution.target_spec)
     healthy, approximation_ok, midpoints_ok, propagation_ok = True, True, True, True
     for state in ('cross', 'bar'):
         previous_lambda = [None]*len(z)
@@ -410,7 +412,7 @@ def _check_profile(run, config, endpoint, solution, geometry, lower, profile, li
                 same_pair = ({m.fingerprint() for m in previous.supermodes}
                              == {m.fingerprint() for m in previous_approximate.supermodes})
                 delta_error = abs(approx.delta_beta-base.delta_beta)/scale
-                kappa_error = abs(approx.kappa-base.kappa)/(scale/2)
+                kappa_error = abs(approx.kappa-base.kappa)/kappa_scale
                 valid = base.extraction_flag == approx.extraction_flag == chosen.extraction_flag == 'ok' and same_pair
                 healthy &= valid
                 passed = valid and delta_error <= limits.coefficient_fraction and kappa_error <= limits.coefficient_fraction
@@ -432,7 +434,7 @@ def _check_profile(run, config, endpoint, solution, geometry, lower, profile, li
             indexes = np.array([np.argmin(abs(z-v)) for v in coarse])
             held = np.array([i for i in range(len(z)) if i not in indexes])
             for label, coefficients in [('baseline', baseline), ('shared_lower', substituted)]:
-                for name, target in [('delta_beta', scale), ('kappa', scale/2)]:
+                for name, target in [('delta_beta', scale), ('kappa', kappa_scale)]:
                     values = np.array([getattr(c, name) for c in coefficients])
                     estimate = PchipInterpolator(coarse, values[indexes].real)(z[held])+1j*PchipInterpolator(coarse, values[indexes].imag)(z[held])
                     error = float(np.max(abs(estimate-values[held]))/target)
@@ -442,7 +444,7 @@ def _check_profile(run, config, endpoint, solution, geometry, lower, profile, li
                         quantity=name, normalized_error=error, passed=bool(ok)))
             if state == 'cross':
                 for label, values in [('baseline', baseline), ('shared_lower', substituted)]:
-                    objective = minimax_objective([values], z, config.device.length_m, scale)[0]
+                    objective = minimax_objective([values], z, config.device.length_m, scale,target_spec=solution.target_spec)[0]
                     run.report.setdefault('cross_objectives', []).append(dict(wavelength_m=wavelength, method=label, value=objective))
             for launch in (0, 1):
                 metrics, powers = [], []

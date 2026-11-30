@@ -30,5 +30,6 @@ def export_profiles(output, config, endpoint, solution, bar=None):
     write_json(out/'optimizer_history.json',{'objective_achieved':solution.objective,'grid_converged':solution.grid_converged,
         'grid_history':solution.grid_convergence_history,'optimizer_history':solution.optimizer_history,
         'endpoint_search_converged':endpoint.converged,
-        'objective_definition':'max(abs(Re(delta)-target)/D, abs(kappa-target)/(D/2)) across z and wavelength'})
+        'target_spec':solution.target_spec,
+        'objective_definition':'max(abs(Re(delta)-target)/D, abs(kappa-target)/K) across z and wavelength; K is the saved target amplitude'})
     return diagnostics

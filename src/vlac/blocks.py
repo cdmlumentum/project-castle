@@ -78,16 +78,30 @@ def export_endpoint(output,config,endpoint,*,backend_name,source=None,backend=No
 
 
 def profile_report(solution,endpoint,config):
+    from .targets import resolve, FEASIBLE, adiabatic_summary
+    from .profile_diagnostics import comparison_summary
+    spec = resolve(endpoint.delta_beta_max_rad_per_m,solution.target_spec)
+    capacity = (solution.sweep_report or {}).get('capacity_selection')
+    recheck = (solution.sweep_report or {}).get('capacity_recheck')
+    capacity_ok = (spec['policy'] != FEASIBLE or bool(capacity and capacity['converged'] and recheck
+                   and recheck['frozen_target_within_sampled_capacity']))
     quality = validate_solution(solution,endpoint,config)
     optimization = bool(solution.optimizer_history and solution.optimizer_history[-1]['success'])
-    passed = optimization and solution.grid_converged and quality['passed'] and config.solver.endpoint_domain_policy=='strict'
+    passed = (optimization and solution.grid_converged and quality['passed'] and capacity_ok
+              and not spec['ratio_shortfall'] and config.solver.endpoint_domain_policy=='strict')
     constraints = validate_endpoint(endpoint,config)
     edges_only = len(solution.wavelengths_m)==2
     sequential = config.optimizer.method == 'sequential_width_offset_v1'
     return {'block':2,'status':'passed' if passed else 'review','execution_completed':True,'usable':True,
             'optimization_converged':optimization,'grid_converged':bool(solution.grid_converged),
             'coefficient_quality':quality,'objective_achieved':solution.objective,
+            'objective_against_original_requested_target':comparison_summary(config,endpoint,solution)['objective_against_original_requested_target'],
             'target_fit_acceptance_threshold':None,
+            'target_spec':spec,'original_requested_ratio_met':not spec['ratio_shortfall'],
+            'capacity_checks_passed':capacity_ok,
+            'warnings':(['Requested coupling/detuning ratio is unmet; fitting proceeded with the saved capacity-based target.'] if spec['ratio_shortfall'] else [])
+                       + (['Sampled capacity stability or frozen-target capacity recheck needs review.'] if not capacity_ok else []),
+            'adiabatic_diagnostic':adiabatic_summary(solution.cross_coefficients,solution.z_m),
             'optimizer_method':config.optimizer.method,
             'profile_kind':solution.profile_kind,
             'sweep_stages':solution.optimizer_history if config.optimizer.method=='sweep_anchored_v1' else None,
@@ -147,7 +161,9 @@ def check_bar_grid(backend,config,bank,endpoint,solution,bar,*,progress=None):
             progress.start_stage(f'Bar-state {name} grid validation',unit='fixed-profile FDE checks')
         checked = evaluate_design_profiles(backend,config,bank,endpoint,solution.w1_control_m,solution.d_c2c_control_m,
             refined if name=='z' else solution.z_m,refined if name=='wavelength' else solution.wavelengths_m,state='bar',anchor_z_m=solution.anchor_z_m)
-        errors[name] = _axis_validation_errors(bar,checked,current,refined,axis,endpoint.delta_beta_max_rad_per_m)
+        from .targets import coupling_scale
+        errors[name] = _axis_validation_errors(bar,checked,current,refined,axis,endpoint.delta_beta_max_rad_per_m,
+            kappa_scale=coupling_scale(endpoint.delta_beta_max_rad_per_m,solution.target_spec))
         quality = validate_grid(checked,replace(solution,
             z_m=refined if name=='z' else solution.z_m,
             wavelengths_m=refined if name=='wavelength' else solution.wavelengths_m),config)
@@ -189,7 +205,7 @@ def run_bar(backend,config,bank,endpoint,solution,output,*,progress=None,source=
         from .profiles import target_profiles
         from .export import _coefficient_rows, _write_csv
         zz, ww = np.asarray(characterization['z_m']), np.asarray(characterization['wavelengths_m'])
-        targets = target_profiles(zz,config.device.length_m,endpoint.delta_beta_max_rad_per_m)
+        targets = target_profiles(zz,config.device.length_m,endpoint.delta_beta_max_rad_per_m,target_spec=solution.target_spec)
         dense = replace(solution,z_m=zz,wavelengths_m=ww,cross_coefficients=decode_coefficients(characterization['cross']),
                         delta_target_rad_per_m=targets[0],kappa_target_rad_per_m=targets[1])
         rows = _coefficient_rows(dense,decode_coefficients(characterization['bar']),endpoint,config)
@@ -211,7 +227,7 @@ def run_propagation(config,bank,endpoint,solution,bar,output,*,progress=None,sou
         from .profiles import target_profiles
         validate_characterization(characterization, config, endpoint, solution)
         z, wavelengths = np.asarray(characterization['z_m']), np.asarray(characterization['wavelengths_m'])
-        targets = target_profiles(z, config.device.length_m, endpoint.delta_beta_max_rad_per_m)
+        targets = target_profiles(z, config.device.length_m, endpoint.delta_beta_max_rad_per_m,target_spec=solution.target_spec)
         solution = replace(solution, z_m=z, wavelengths_m=wavelengths,
             delta_target_rad_per_m=targets[0], kappa_target_rad_per_m=targets[1],
             cross_coefficients=decode_coefficients(characterization['cross']))

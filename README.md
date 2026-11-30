@@ -26,6 +26,18 @@ controls and fixed endpoints. Blocks 2 and 3 evaluate only the two endpoint
 wavelengths, including their longitudinal validation and retained-characterization
 paths. The endpoint extraction gates, optical mesh and tolerances remain unchanged.
 
+The standard sweep configs now use
+[`feasible_kappa_blackman_v1`](docs/methods/feasible-kappa.md): after selecting
+widths, sweep signed offset with the midpoint row first, measure a sampled
+broadband coupling capacity, freeze K, then fit `K*sin(theta)`. The detuning
+amplitude D and endpoints remain fixed. A shortfall from the requested K/D=0.5
+emits a warning and proceeds with review status; both original and adjusted
+objectives are exported. This does not establish switching performance at the
+original length. `config/native_sweep_fixed_ratio.json` retains the old target;
+saved configs omitting the policy also retain it. Capacity profiles use handoff
+schema 5 with their measurement evidence. This policy alone does not require a
+new Block 1 endpoint search.
+
 ## Reusable execution and broadband characterization (v26)
 
 See [v26 changes](CHANGES_v26.md) and [the execution guide](docs/methods/workflow-runtime.md) for durable attempts, shared caches, checkpoints, solve/time budgets, offline inspection/reporting and frozen-profile characterization. The native configuration retains directly checked cross/bar grids for propagation; Blocks 2/3 now use endpoint wavelengths only, including retained characterization. The explicit `config/python_joint.json` configuration keeps edge-grid behavior unless `--characterize` is supplied. Neither path changes the physical model or reduced-mode formulation.

@@ -15,7 +15,10 @@
     "sweep_width_samples": 17,
     "sweep_offset_samples": 17,
     "sweep_samples_max": 65,
-    "sweep_interpolation_subdivisions": 8
+    "sweep_interpolation_subdivisions": 8,
+    "target_policy": "feasible_kappa_blackman_v1",
+    "requested_kappa_over_delta": 0.5,
+    "capacity_max_refinements": 2
   },
   "output": {
     "directory": "outputs/native_sweep",

@@ -16,6 +16,7 @@ from .checkpoints import Checkpoint
 from .provenance import checkpoint_identity
 from .block_io import endpoint_data
 from .profile_planning import ProfilePlanner
+from .targets import FEASIBLE, specification, coupling_scale, notify
 
 METHOD = 'sweep_anchored_v1'
 
@@ -123,6 +124,7 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
     if progress: progress.start_stage('Sweep-anchored profile construction',unit='FDE sweep samples')
     backend.require_endpoint_consistency(endpoint,progress=progress)
     o,d,g=config.optimizer,config.device,config.geometry
+    capacity_policy = o.target_policy == FEASIBLE
     waves=np.array([d.wavelength_min_m,d.wavelength_max_m])
     settings=asdict(o)
     for key in ('max_grid_refinements','max_function_evaluations_per_grid','complete_within_seconds'):
@@ -132,12 +134,17 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
          'max_z':d.z_samples_max})) if checkpoint_dir is not None else None)
     state=checkpoint.load() if checkpoint is not None and config.execution.resume else None
     if state is None:
+        initial_z = np.linspace(0,d.length_m,d.z_samples_initial)
+        if capacity_policy: initial_z = np.unique(np.r_[initial_z,d.length_m/2])
         state={'width_tables':{},'rows':{},'history':[],'grid_history':[], 'refinement':0,
-               'z':np.linspace(0,d.length_m,d.z_samples_initial),
+               'z':initial_z,
                'nw':o.sweep_width_samples,'nd':o.sweep_offset_samples}
     if state.get('solution') is not None:
+        notify(state['solution'].target_spec, progress)
         if progress: progress.finish_stage('Reused checked sweep checkpoint after endpoint preflight.')
         return state['solution']
+    if state.get('target_spec') is not None:
+        notify(state['target_spec'], progress)
     def save():
         if checkpoint is not None: checkpoint.save(state)
     planner=ProfilePlanner(o.complete_within_seconds,started=getattr(progress,'started',None))
@@ -148,6 +155,14 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
         value=fn()
         planner.observe(time.monotonic()-started,count)
         return value
+    def get_row(width, offsets):
+        key = (float(width),tuple(offsets))
+        if key not in state['rows']:
+            note(f'Sweep offset: width={width*1e6:.6g} um, {len(offsets)} signed offsets.')
+            state['rows'][key] = timed(lambda:coupling_row(backend,config,bank,endpoint,width,offsets,waves),
+                                      len(offsets)*len(waves))
+            save()
+        return state['rows'][key]
     for refinement in range(state['refinement'],max(state['refinement'],o.max_grid_refinements)+1):
         z=np.asarray(state['z']); nw,nd=state['nw'],state['nd']
         widths=np.linspace(endpoint.w1_input_m,endpoint.w1_output_m,nw)
@@ -160,29 +175,44 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
         delta=state['width_tables'][key]
         width_candidates=np.linspace(widths[0],widths[-1],(nw-1)*o.sweep_interpolation_subdivisions+1)
         predicted=interpolate_samples(widths,delta,width_candidates).real
-        target_delta,target_kappa=target_profiles(z,d.length_m,endpoint.delta_beta_max_rad_per_m)
+        target_delta,_=target_profiles(z,d.length_m,endpoint.delta_beta_max_rad_per_m)
         scale=endpoint.delta_beta_max_rad_per_m
         costs=np.max(abs(predicted[:,None,:]-target_delta[None,:,None]),axis=0)/scale
         wi=monotone_path(costs,width_candidates,z,o.maximum_slope_m_per_m)
         width_anchors=width_candidates[wi]
         # Keep a linear signed sweep including both fixed endpoints; zero is added explicitly.
         offsets=signed_offset_grid(g.d_c2c_input_m,g.d_c2c_output_m,nd)
+        if state.get('capacity_offsets') is not None:
+            offsets = np.unique(np.r_[offsets,state['capacity_offsets']])
+            if g.d_c2c_input_m > g.d_c2c_output_m: offsets = offsets[::-1]
         if len(offsets)>o.sweep_samples_max:
             raise ValueError('Offset sweep including the aligned sample exceeds sweep_samples_max.')
+        if capacity_policy and state.get('target_spec') is None:
+            from .coupling_capacity import measure
+            offsets,_,_,capacity_report = measure(config,width_anchors,z,offsets,waves,get_row,note=note)
+            state['capacity_offsets'] = offsets
+            state['capacity_selection'] = capacity_report
+            state['target_spec'] = specification(scale,policy=FEASIBLE,
+                requested_ratio=o.requested_kappa_over_delta,capacity=capacity_report['capacity_rad_per_m'])
+            save()
+            notify(state['target_spec'], progress)
+        target_spec = state.get('target_spec')
+        kappa_scale = coupling_scale(scale, target_spec)
+        target_delta,target_kappa = target_profiles(z,d.length_m,scale,target_spec=target_spec)
         offset_candidates=np.unique(np.r_[np.linspace(offsets.min(),offsets.max(),
             (len(offsets)-1)*o.sweep_interpolation_subdivisions+1),offsets])
         if offsets[0]>offsets[-1]: offset_candidates=offset_candidates[::-1]
         rows=[]; rejected=0
         for j,width in enumerate(width_anchors):
-            key=(float(width),tuple(offsets))
-            if key not in state['rows']:
-                note(f'Sweep offset: anchor {j+1}/{len(z)}, width={width*1e6:.6g} um, {len(offsets)} signed offsets.')
-                state['rows'][key]=timed(lambda: coupling_row(backend,config,bank,endpoint,width,offsets,waves),
-                                        len(offsets)*len(waves))
-                save()
-            row,bad=state['rows'][key];rows.append(row);rejected+=bad
+            row,bad=get_row(width,offsets);rows.append(row);rejected+=bad
+        capacity_check = None
+        if capacity_policy:
+            from .coupling_capacity import capacity_path
+            capacity_check = capacity_path(rows,offsets,z,config)
+            capacity_check['frozen_target_within_sampled_capacity'] = bool(
+                kappa_scale <= capacity_check['capacity_rad_per_m']*(1+d.grid_convergence_rtol))
         interpolated=np.array([interpolate_samples(offsets,row,offset_candidates) for row in rows])
-        costs=np.max(abs(interpolated-target_kappa[:,None,None]),axis=1)/(scale/2)
+        costs=np.max(abs(interpolated-target_kappa[:,None,None]),axis=1)/kappa_scale
         costs[~np.isfinite(costs)]=np.inf
         di=monotone_path(costs,offset_candidates,z,o.maximum_slope_m_per_m)
         offset_anchors=offset_candidates[di]
@@ -194,10 +224,10 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
             return evaluate_design_profiles(backend,config,bank,endpoint,width_anchors,offset_anchors,
                 zz,waves,state='cross',anchor_z_m=z)
         actual=timed(lambda:evaluate(z),len(z)*len(waves))
-        value,dt,kt=minimax_objective(actual,z,d.length_m,scale)
+        value,dt,kt=minimax_objective(actual,z,d.length_m,scale,target_spec=target_spec)
         selected_kappa=np.array([interpolated[j,:,di[j]] for j in range(len(z))]).T
         actual_kappa=np.array([[c.kappa for c in row] for row in actual])
-        coupling_error=float(np.max(abs(actual_kappa-selected_kappa))/(scale/2))
+        coupling_error=float(np.max(abs(actual_kappa-selected_kappa))/kappa_scale)
         # Direct isolated samples distinguish width-table error from translated-domain detuning.
         isolated=timed(lambda:isolated_detuning_grid(backend,config,bank,endpoint,None,z,waves,
                                                     width_samples=width_anchors),len(z)*len(waves))
@@ -206,7 +236,7 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
         z_error=None
         if len(zz)<=d.z_samples_max:
             checked=timed(lambda:evaluate(zz),len(zz)*len(waves))
-            z_error=_axis_validation_errors(actual,checked,z,zz,1,scale)
+            z_error=_axis_validation_errors(actual,checked,z,zz,1,scale,kappa_scale=kappa_scale)
         table_ok=max(width_error,coupling_error)<=d.grid_convergence_rtol
         converged=bool(table_ok and z_error is not None and z_error<=d.grid_convergence_rtol)
         state['history'].append({'method':METHOD,'grid_refinement':refinement,'n_z':len(z),
@@ -216,7 +246,8 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
             'target_fit_acceptance_threshold':None,'width_table_error':width_error,
             'coupling_table_error':coupling_error,'table_validation_scope':'selected anchors only',
             'width_target_error':float(np.max(abs(isolated.real-dt[None,:]))/scale),
-            'offset_target_error':float(np.max(abs(actual_kappa-kt[None,:]))/(scale/2))})
+            'offset_target_error':float(np.max(abs(actual_kappa-kt[None,:]))/kappa_scale),
+            'target_policy':o.target_policy,'kappa_normalization_rad_per_m':kappa_scale})
         record={'grid_refinement':refinement,'n_z':len(z),'n_wavelengths':2,
             'z_coefficient_interpolation_error':z_error,'wavelength_coefficient_interpolation_error':None,
             'wavelength_check':'band_edges_only_no_interior_check','grid_converged':converged,
@@ -234,9 +265,11 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
             'coupling_array_order':'anchor, wavelength, signed offset',
             'sample_slot_counts':{'isolated_width':int(delta.size),'coupling_table':int(np.asarray(rows).size)},
             'counts_are_not_fresh_fde_solves':True,'table_validation_scope':'selected anchors only',
-            'target_amplitudes_changed':False,'optimizer_called':False}
+            'target_amplitudes_changed':bool(target_spec and target_spec['ratio_shortfall']),
+            'target_spec':target_spec,'capacity_selection':state.get('capacity_selection'),
+            'capacity_recheck':capacity_check,'optimizer_called':False}
         solution=ProfileSolution(width_anchors,offset_anchors,z,waves,dt,kt,actual,value,
-            list(state['history']),list(state['grid_history']),converged,'pchip_anchors_v1',z.copy(),sweep_report)
+            list(state['history']),list(state['grid_history']),converged,'pchip_anchors_v1',z.copy(),sweep_report,target_spec)
         if progress: progress.checkpoint(f'sweep_grid_{refinement}',record)
         if converged:
             record['stop_reason']='anchor_tables_and_z_checks_passed'
@@ -247,6 +280,8 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
         next_nd=2*nd-1 if coupling_error>d.grid_convergence_rtol else nd
         next_z=zz if z_error is not None and z_error>d.grid_convergence_rtol else z
         next_offsets=signed_offset_grid(g.d_c2c_input_m,g.d_c2c_output_m,next_nd)
+        if state.get('capacity_offsets') is not None:
+            next_offsets = np.unique(np.r_[next_offsets,state['capacity_offsets']])
         next_cost=(next_nw+len(next_z)*len(next_offsets))*len(waves)
         if (refinement>=o.max_grid_refinements or next_nw>o.sweep_samples_max or len(next_offsets)>o.sweep_samples_max
                 or np.array_equal(next_z,z) and next_nw==nw and next_nd==nd

@@ -6,6 +6,13 @@ optimization with two sequential families of one-dimensional optical sweeps. The
 geometry representation is `pchip_anchors_v1`: an interpolant through selected
 geometry values at specified z positions. These values are not B-spline controls.
 
+The standard configs now select the named
+[`feasible_kappa_blackman_v1` target policy](feasible-kappa.md): select widths,
+measure the coupling capacity with the midpoint offset row first, then freeze
+K and fit `K*sin(theta)`. D and the endpoints stay fixed. The algorithm below
+describes the historical fixed-ratio target, retained explicitly by
+`config/native_sweep_fixed_ratio.json` and saved configs that omit target policy.
+
 ## Algorithm
 
 1. Load the compatible Block 1 endpoints and perform the mandatory strict
@@ -47,8 +54,10 @@ geometry values at specified z positions. These values are not B-spline controls
 Rejected offset samples form invalid intervals; they are not replaced by zero or
 interpolated across. Bounded tracking recovery can add real midpoint solves. A
 path that cannot connect its fixed endpoints fails explicitly. API failures and
-endpoint inconsistencies still stop the run. Target amplitudes are never rescaled
-to hide insufficient coupling, and imaginary coupling is not discarded.
+endpoint inconsistencies still stop the run. Historical fixed-ratio targets are
+not rescaled. The separately named capacity policy changes only the saved
+coupling target, reports the original-ratio shortfall and continues with review
+status. Imaginary coupling is never discarded.
 
 ## Running and validation
 
@@ -94,6 +103,8 @@ separate width/coupling target errors. A sample/refinement cap yields review.
 ## Saved geometry and downstream blocks
 
 Block handoff schema 4 stores `profile_kind`, `anchor_z_m`, and anchor values.
+Capacity targets use schema 5, adding their target specification and selection
+evidence; policy-compatible historical schemas remain readable.
 The legacy `w1_control_m` and `d_c2c_control_m` payload fields carry anchor values
 only when `profile_kind=pchip_anchors_v1`; consumers must honor that discriminator.
 Public geometry JSON names these as anchors. Geometry knots remain independent

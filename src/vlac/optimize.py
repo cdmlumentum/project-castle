@@ -60,10 +60,10 @@ def _normalized_controls(physical, lower, upper):
     return np.clip((np.asarray(physical)-lower)/(upper-lower), 0., 1.)
 
 
-def _axis_validation_errors(base, checked, coordinates, refined, axis, delta_scale):
+def _axis_validation_errors(base, checked, coordinates, refined, axis, delta_scale, *, kappa_scale=None):
     """Compare fresh midpoint coefficients with interpolation on one axis."""
     error = 0.
-    for attr, scale in (("delta_beta", delta_scale), ("kappa", .5*delta_scale)):
+    for attr, scale in (("delta_beta", delta_scale), ("kappa", .5*delta_scale if kappa_scale is None else kappa_scale)):
         values = np.asarray([[getattr(c, attr) for c in row] for row in base], dtype=complex)
         actual = np.asarray([[getattr(c, attr) for c in row] for row in checked], dtype=complex)
         predicted = (PchipInterpolator(coordinates, values.real, axis=axis)(refined)
