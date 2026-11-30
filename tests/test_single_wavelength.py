@@ -14,6 +14,7 @@ import numpy as np
 from scipy.io import loadmat
 
 from vlac import cli
+from vlac.adaptive_endpoint import WidthEvaluator, _surrogate_pairs, search_endpoints_adaptive
 from vlac.block0 import test_cases, input_identity
 from vlac.block_io import load_block, write_artifact, physics_signature, digest, validate_endpoint
 from vlac.blocks import run_bar, run_propagation
@@ -35,6 +36,18 @@ import test_feasible_targets as capacity
 import test_python_pso as endpoint_fixtures
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class BarNegativeEndpointBackend(endpoint_fixtures.SyntheticBackend):
+    """SYNTHETIC: cross detuning crosses zero; bar stays negative at all widths."""
+    bar_shift = -.12
+    def solve_isolated_mode(self, geometry, wavelength, *, guide, reference=None,
+                            compact_x=None, use_cache=True, **kwargs):
+        self.calls.append((guide, geometry, wavelength, use_cache, reference))
+        shift = 0. if guide == 'lower' else (
+            .1*(geometry.w1_m/1e-6-1.4) if geometry.state == 'cross' else self.bar_shift)
+        return ModeSnapshot(complex(1.8+shift), np.ones((4,4))/4,
+                            np.zeros((4,4)), 1., .8, 'synthetic bar-negative'), 1.
 
 
 class SingleWavelengthTests(unittest.TestCase):
@@ -104,6 +117,38 @@ class SingleWavelengthTests(unittest.TestCase):
         fields=generation_detuning_fields(rows)
         self.assertIn('delta_beta_cross_in_lambda_target_rad_per_m',fields)
         self.assertNotIn('delta_beta_cross_in_lambda_max_rad_per_m',fields)
+
+    def test_adaptive_proposals_apply_signs_and_balance_only_to_cross_state(self):
+        config = load_config(ROOT/'config/native.json')
+        backend = BarNegativeEndpointBackend(config)
+        backend.bar_shift = -.025  # Keep bar in the score even though its sign is unrestricted.
+        evaluator = WidthEvaluator(backend, config, build_material_bank(config))
+        evaluator.precompute_lower()
+        samples = {w: evaluator.evaluate_width(w) for w in (.9e-6,1.1e-6,1.7e-6,2e-6)}
+        self.assertTrue(all(s['records'][1]['delta_beta_real_rad_per_m'] < 0
+                            for s in samples.values()))
+        proposals = _surrogate_pairs(samples,evaluator,config)
+        self.assertTrue(proposals, 'Negative bar detuning must not reject cross-feasible proposals.')
+        wi,wo,score,mismatch = proposals[0]
+        self.assertLess(wi,1.4e-6)
+        self.assertGreater(wo,1.4e-6)
+        self.assertLessEqual(mismatch,config.endpoint_search.cross_magnitude_balance_rtol)
+        self.assertAlmostEqual(score,2*np.pi*.025/1.31e-6,places=6)
+
+    def test_adaptive_single_wavelength_refines_and_freshly_verifies_bar_negative_pair(self):
+        config = load_config(ROOT/'config/native.json')
+        backend = BarNegativeEndpointBackend(config)
+        with tempfile.TemporaryDirectory() as folder:
+            result = search_endpoints_adaptive(backend,config,build_material_bank(config),output_dir=folder)
+            history = json.loads((Path(folder)/'endpoint_adaptive_history.json').read_text())['refinements']
+            verification = json.loads((Path(folder)/'endpoint_adaptive_verification.json').read_text())
+        self.assertTrue(any(h['predicted_pair'] is not None for h in history))
+        self.assertAlmostEqual(result.delta_beta_max_rad_per_m,2*np.pi*.06/1.31e-6,places=6)
+        self.assertEqual(len(result.endpoint_records),4)
+        self.assertTrue(all(r['delta_beta_real_rad_per_m'] < 0 for r in result.endpoint_records if r['state']=='bar'))
+        self.assertEqual(verification['status'],'passed')
+        self.assertEqual(verification['fresh_mode_solves'],6)
+        self.assertEqual(len([c for c in backend.calls if not c[3]]),6)
 
     def test_17_widths_frozen_then_offsets_with_33_direct_single_wavelength_samples(self):
         result=self.fit()

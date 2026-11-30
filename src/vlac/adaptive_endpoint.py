@@ -147,17 +147,20 @@ def _surrogate_points(samples, evaluator):
 def _surrogate_pairs(samples, evaluator, config):
     """Rank predicted feasible pairs, then minimum-violation pairs if needed."""
     points = _surrogate_points(samples,evaluator)
+    # WidthEvaluator records cross wavelengths first, followed by bar wavelengths.
+    # Sign/balance restrictions apply only to cross; the score keeps both states.
+    cross_count = len(evaluator.wavelengths)
     if not points["input"] or not points["output"]:
         return []
     wi = np.array([p[0] for p in points["input"]])
     wo = np.array([p[0] for p in points["output"]])
     vi = np.array([p[1] for p in points["input"]])
     vo = np.array([p[1] for p in points["output"]])
-    a, b = np.abs(vi[:,:2])[:,None,:], np.abs(vo[:,:2])[None,:,:]
+    a, b = np.abs(vi[:,:cross_count])[:,None,:], np.abs(vo[:,:cross_count])[None,:,:]
     mismatch = np.max(2*np.abs(a-b)/np.maximum(a+b,1e-30),axis=2)
     score = np.minimum(np.min(np.abs(vi),axis=1)[:,None],np.min(np.abs(vo),axis=1)[None,:])
     ordered = wi[:,None] < wo[None,:]
-    signs = np.all(vi[:,:2]<0,axis=1)[:,None] & np.all(vo[:,:2]>0,axis=1)[None,:]
+    signs = np.all(vi[:,:cross_count]<0,axis=1)[:,None] & np.all(vo[:,:cross_count]>0,axis=1)[None,:]
     indices = np.argwhere(ordered & signs)
     tolerance = config.endpoint_search.cross_magnitude_balance_rtol
     ranked = [(float(wi[i]),float(wo[j]),float(score[i,j]),float(mismatch[i,j])) for i,j in indices]
@@ -172,7 +175,7 @@ def _surrogate_pairs(samples, evaluator, config):
         values = np.asarray([[r["delta_beta_real_rad_per_m"] for r in samples[w]["records"]] for w in branch])
         coords = np.asarray(branch)*1e6
         curve = PchipInterpolator(coords,values,axis=0,extrapolate=False)
-        edge_curves = [PchipInterpolator(coords,values[:,k],extrapolate=False) for k in (0,1)]
+        edge_curves = [PchipInterpolator(coords,values[:,k],extrapolate=False) for k in range(cross_count)]
         for fixed,sample in samples.items():
             if not sample["valid"] or sample["eligible_end"]!=other: continue
             fixed_values = np.array([r["delta_beta_real_rad_per_m"] for r in sample["records"]])
@@ -188,8 +191,8 @@ def _surrogate_pairs(samples, evaluator, config):
                 w = coordinate*1e-6
                 vi_fixed,vo_fixed = (curve(coordinate),fixed_values) if end=="input" else (fixed_values,curve(coordinate))
                 wi_fixed,wo_fixed = (w,fixed) if end=="input" else (fixed,w)
-                if wi_fixed>=wo_fixed or not np.all(vi_fixed[:2]<0) or not np.all(vo_fixed[:2]>0): continue
-                a,b = np.abs(vi_fixed[:2]),np.abs(vo_fixed[:2])
+                if wi_fixed>=wo_fixed or not np.all(vi_fixed[:cross_count]<0) or not np.all(vo_fixed[:cross_count]>0): continue
+                a,b = np.abs(vi_fixed[:cross_count]),np.abs(vo_fixed[:cross_count])
                 error = float(np.max(2*np.abs(a-b)/(a+b)))
                 value = float(min(np.min(np.abs(vi_fixed)),np.min(np.abs(vo_fixed))))
                 ranked.append((float(wi_fixed),float(wo_fixed),value,error))
