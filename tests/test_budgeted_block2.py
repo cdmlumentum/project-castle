@@ -35,7 +35,8 @@ class BudgetedBlock2Tests(unittest.TestCase):
             config=json.loads((out/'run_configuration.json').read_text())
             record=json.loads((out/'execution.json').read_text())
             self.assertEqual(record['deadline_utc'],deadline.isoformat())
-            self.assertLess(record['maximum_wall_seconds'],6*3600)
+            # Both UTC reads can share a clock tick; the cap must not grow.
+            self.assertLessEqual(record['maximum_wall_seconds'],6*3600)
             self.assertEqual(config['output']['cache_sqlite'],str(cache.resolve()/'native_fde_cache.sqlite'))
             self.assertEqual(config['solver']['domain_convergence_neff_tolerance'],2e-4)
             self.assertEqual(config['solver']['mesh_convergence_neff_tolerance'],2e-5)
