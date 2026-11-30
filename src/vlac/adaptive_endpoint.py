@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+
 from dataclasses import replace
 from pathlib import Path
 import numpy as np
@@ -61,7 +62,7 @@ class WidthEvaluator(EndpointEvaluator):
                 if kind is None:
                     self.snapshots[float(width)] = snapshots
                     return {"valid": False, "eligible_end": None, "score": None, "records": rows,
-                            "error": "Cross-state detunings have mixed signs or zero across band edges."}
+                            "error": "Cross-state detunings have mixed signs or zero across design wavelengths."}
         self.snapshots[float(width)] = snapshots
         return {"valid": True, "eligible_end": kind, "score": min(abs(r["delta_beta_real_rad_per_m"]) for r in rows),
                 "records": rows, "error": ""}
@@ -233,7 +234,7 @@ def search_endpoints_adaptive(backend, config, bank, *, progress=None, output_di
         evaluator.snapshots = saved['snapshots']
         evaluator.lower_modes = saved['lower_modes']
     if progress:
-        progress.start_stage("Precompute lower-guide modes",total=2*len(evaluator.lower_states),unit="state/band-edge modes")
+        progress.start_stage("Precompute lower-guide modes",total=len(evaluator.wavelengths)*len(evaluator.lower_states),unit="state/wavelength modes")
     if not evaluator.lower_modes: evaluator.precompute_lower()
     if progress:
         progress.finish_stage()

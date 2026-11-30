@@ -1,4 +1,6 @@
 """Offline workflow inspection and reporting; no solver session is constructed."""
+
+from .spectral import design_wavelengths, verification_wavelengths
 from dataclasses import replace
 from pathlib import Path
 import json
@@ -11,17 +13,18 @@ BLOCKS = {1: 'endpoint search', 2: 'cross-state optimization',
 
 
 def plan(config, profile_dir=None):
-    nz, nw = config.device.z_samples_initial, 2
+    nz, nw = config.device.z_samples_initial, len(design_wavelengths(config))
     verification = None
     if profile_dir:
         _, solution, _, _ = load_block(profile_dir, 2, config)
         nz, nw = len(solution.z_m), len(solution.wavelengths_m)
         check_nz = 2*nz-1
         check_nw = len(np.unique(np.r_[solution.wavelengths_m,
-            (config.device.wavelength_min_m+config.device.wavelength_max_m)/2]))
+            verification_wavelengths(config)]))
         verification = check_nz*check_nw*2*(2+3)*2
     return {'blocks': BLOCKS, 'cache': str(resolved_cache(config)),
             'budgets': config.as_dict()['execution'],
+            'design_wavelengths_m': design_wavelengths(config).tolist(),
             'initial_optimization_grid': [nw, nz], 'cold_solves_per_objective': 3*nw*nz,
             'selected_profile_verification_cold_solves': verification,
             'worst_case_retry_multiplier': 1+config.solver.zero_mode_retries,

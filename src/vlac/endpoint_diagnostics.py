@@ -34,8 +34,12 @@ def profile_packet(backend, mode, geometry, wavelength, guide, end):
 def plot_endpoint_betas(output, config, endpoint):
     """Plot only calculated endpoints; connecting lines are linear illustrations."""
     length = config.device.length_m * 1e6
-    fig, axes = plt.subplots(1, 2, figsize=(14, 6.4))
-    fig.subplots_adjust(left=.075, right=.91, bottom=.26, top=.75, wspace=.7)
+    single = len(endpoint.wavelengths_m)==1
+    fig, panels = plt.subplots(1, len(endpoint.wavelengths_m),
+                              figsize=(11 if single else 14, 6.4), squeeze=False)
+    axes = panels[0]
+    fig.subplots_adjust(left=.12 if single else .075, right=.82 if single else .91,
+                        bottom=.26, top=.75, wspace=.7)
     colors = ("#172f6d", "#23879a", "#c0392b")
     for iw, (ax, wavelength) in enumerate(zip(axes, endpoint.wavelengths_m)):
         rows = {(r["state"], r["end"]): r for r in endpoint.endpoint_records
@@ -84,7 +88,8 @@ def plot_endpoint_betas(output, config, endpoint):
     fig.suptitle("Waveguide propagation constants", fontsize=20, fontweight="bold", y=.97)
     fig.text(.5, .90, "Linear interpolation between the two calculated endpoints", ha="center", color="#526278")
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(.5, .86), ncol=len(labels), frameon=False)
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(.5, .86),
+               ncol=2 if single else len(labels), fontsize=9 if single else None, frameon=False)
     fig.text(.5, .13, f"Upper guide width: {endpoint.w1_input_m*1e6:.4f} to {endpoint.w1_output_m*1e6:.4f} um"
              f"     |     Assumed length L = {length:g} um", ha="center")
     fig.text(.5, .075, r"$\Delta\beta$ = Re($\beta_{upper}-\beta_{lower}$); detuning labels in rad/$\mu$m.", ha="center", fontsize=10)

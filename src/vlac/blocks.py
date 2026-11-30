@@ -1,6 +1,8 @@
 """Execute and export individual blocks, reusing portable upstream results."""
 from __future__ import annotations
 
+from .spectral import require_design_grid, wavelength_check, wavelength_scope, is_single, design_wavelengths
+
 from dataclasses import replace
 from pathlib import Path
 import json
@@ -119,13 +121,13 @@ def profile_report(solution,endpoint,config):
                 for h in solution.optimizer_history] if sequential else None),
             'exploratory_only':config.solver.endpoint_domain_policy=='warn_exploratory',
             'endpoint_domain_policy':config.solver.endpoint_domain_policy,
-            'scope':('separate width and complex-coupling sweeps on 17 fixed geometry anchors; direct coefficients include independent midpoint checks at both band edges' if staged else
+            'scope':('cross-state profile construction with direct longitudinal coefficient checks; '+wavelength_scope(config) if is_single(config) else
+                     'separate width and complex-coupling sweeps on 17 fixed geometry anchors; direct coefficients include independent midpoint checks at both band edges' if staged else
                      'linear optical sweeps, finite candidate minimax paths and direct anchor/z checks at the band edges' if config.optimizer.method=='sweep_anchored_v1' else
                      'sequential isolated-width and coupled-offset fits with z midpoint checks at the band edges' if sequential else
                      'cross-state profile optimization and z coefficient interpolation checks at the band edges'
                      if edges_only else 'cross-state profile optimization on the saved wavelength grid'),
-            'wavelength_validation':('band edges only; interior wavelengths not checked in Block 2'
-                                     if edges_only else 'see saved grid history for wavelength checks'),
+            'wavelength_validation':wavelength_scope(config),
             'grid_tolerance':config.device.grid_convergence_rtol,'grid_history':solution.grid_convergence_history,
             'fixed_endpoint_widths_m':[endpoint.w1_input_m,endpoint.w1_output_m],
             'endpoint_common_target_checks':constraints['block2_common_target_checks'],
@@ -153,9 +155,7 @@ def run_profile(backend,config,bank,endpoint,output,*,progress=None,source=None)
 
 
 def require_endpoint_wavelengths(solution,config):
-    expected = [config.device.wavelength_min_m,config.device.wavelength_max_m]
-    if not np.array_equal(solution.wavelengths_m,expected):
-        raise ValueError('Blocks 2/3 require a profile with exactly the two configured endpoint wavelengths; use a compatible Block 2 result.')
+    require_design_grid(solution.wavelengths_m,config)
 
 
 def check_bar_grid(backend,config,bank,endpoint,solution,bar,*,progress=None):
@@ -180,9 +180,9 @@ def check_bar_grid(backend,config,bank,endpoint,solution,bar,*,progress=None):
         if progress: progress.finish_stage(f'normalized interpolation error={errors[name]:.6g}')
     return {'passed':all(v is not None and v<=config.device.grid_convergence_rtol for v in errors.values()),
             'z_coefficient_interpolation_error':errors['z'],'wavelength_coefficient_interpolation_error':None,
-            'wavelength_check':'band_edges_only_no_interior_check',
+            'wavelength_check':wavelength_check(config),
             'tolerance':config.device.grid_convergence_rtol,
-            'scope':'fixed saved geometry; z interpolation at endpoint wavelengths only; no profile optimization or endpoint search',
+            'scope':'fixed saved geometry; z interpolation; '+wavelength_scope(config)+'; no profile optimization or endpoint search',
             'note':'A failed or unavailable check needs a denser coefficient grid; targets are not imposed on the bar state.'}
 
 
@@ -205,7 +205,7 @@ def run_bar(backend,config,bank,endpoint,solution,output,*,progress=None,source=
               'execution_completed':True,'usable':True,'coefficient_quality':quality,'grid_validation':checked,
               'upstream_validation':(source or {}).get('validation',{}),
               'profile_optimized_this_block':False,'scope':'bar-state coefficients for the saved Block 2 geometry'}
-    report['wavelength_validation'] = 'endpoint wavelengths only; no interior-wavelength accuracy claim'
+    report['wavelength_validation'] = wavelength_scope(config)
     if calibration_check is not None:
         report['block0_verification'] = calibration_check
     export_profiles(output,config,endpoint,solution,bar)
@@ -295,7 +295,7 @@ def _run_single_block(block,config,output,source_dir,*,backend_factory,progress,
     else:
         progress.start_stage('MODE API/license preflight',total=1,unit='startup checks')
         with backend_factory(config,cache_path=resolved_cache(config),progress=progress) as backend:
-            backend.preflight(config.device.wavelength_min_m)
+            backend.preflight(float(design_wavelengths(config)[0]))
             progress.update(1)
             progress.finish_stage()
             source['backend_name'] = backend.backend_name

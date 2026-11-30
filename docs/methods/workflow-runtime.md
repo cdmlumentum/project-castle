@@ -1,5 +1,9 @@
 # Workflow execution, reuse and characterization (v26)
 
+The current defaults use [single-wavelength design at 1310 nm](single-wavelength.md);
+the band-edge behavior described for historical configurations below remains explicit.
+Optional spectral assessment evaluates frozen geometry without changing its design target.
+
 The computation remains an explicit dependency chain: Block 0 certifies transverse settings; Block 1 selects endpoints; Block 2 optimizes cross-state controls at the band edges; Block 3 extracts the bar state and optionally characterizes the frozen profile in both states at those same two wavelengths; Block 4 propagates the retained coefficients. Python owns search, scheduling, durable storage and publication. Native LSF owns eigensolves, candidate processing, mode selection and coupling extraction. The physical stack, material models and reduced-model basis are unchanged; EME comparisons remain separate.
 
 ## Typical commands

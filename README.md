@@ -1,5 +1,12 @@
 # Vertical liquid-controlled adiabatic coupler workflow
 
+The standard workflow now optimizes **one wavelength, 1310 nm**, using the named
+`single_wavelength_v1` policy across Blocks 0--4. Use `--wavelength-nm` to choose
+another wavelength. Historical band-edge configs remain explicit alternatives.
+See [single-wavelength design and optional assessment](docs/methods/single-wavelength.md)
+for migration, handoff compatibility and validation scope. A new Block 1 handoff
+is required before production optimization at the new wavelength.
+
 The separate [sub-hour lower-mode state-independence check](docs/methods/lower-state-check.md)
 tests sharing the lower mode between liquid states without changing production
 Blocks 2–3. Run `python tools/run_vlac.py check-lower-state --help` for its options.
@@ -22,25 +29,24 @@ fields and explicit legacy configs retain the historical behavior.
 `config/native_sweep.json` explicitly selects the new method. `config/native_sequential.json` retains the [v0.26.4 sequential method](docs/changes/v26_4.md):
 fit upper width to isolated-guide detuning, freeze widths, then fit signed
 lateral offset to full complex coupling. Both profiles retain monotone cubic
-controls and fixed endpoints. Blocks 2 and 3 evaluate only the two endpoint
-wavelengths, including their longitudinal validation and retained-characterization
-paths. The endpoint extraction gates, optical mesh and tolerances remain unchanged.
+controls and fixed endpoints. In these explicit historical band-edge configs, Blocks 2 and 3 evaluate the two endpoint
+wavelengths, including their longitudinal checks. The standard configs use 1310 nm. The endpoint extraction gates, optical mesh and tolerances remain unchanged.
 
 The standard sweep configs now use
 [`feasible_kappa_blackman_v1`](docs/methods/feasible-kappa.md): after selecting
-widths, sweep signed offset with the midpoint row first, measure a sampled
-broadband coupling capacity, freeze K, then fit `K*sin(theta)`. The detuning
+widths, sweep signed offset with the midpoint row first, measure sampled
+coupling capacity at the configured design wavelength(s), freeze K, then fit `K*sin(theta)`. The detuning
 amplitude D and endpoints remain fixed. A shortfall from the requested K/D=0.5
 emits a warning and proceeds with review status; both original and adjusted
 objectives are exported. This does not establish switching performance at the
 original length. `config/native_sweep_fixed_ratio.json` retains the old target;
 saved configs omitting the policy also retain it. Capacity profiles use handoff
-schema 5 with their measurement evidence. This policy alone does not require a
+schema 5 in band mode and schema 6 in single-wavelength mode, with their measurement evidence. This policy alone does not require a
 new Block 1 endpoint search.
 
 ## Reusable execution and broadband characterization (v26)
 
-See [v26 changes](CHANGES_v26.md) and [the execution guide](docs/methods/workflow-runtime.md) for durable attempts, shared caches, checkpoints, solve/time budgets, offline inspection/reporting and frozen-profile characterization. The native configuration retains directly checked cross/bar grids for propagation; Blocks 2/3 now use endpoint wavelengths only, including retained characterization. The explicit `config/python_joint.json` configuration keeps edge-grid behavior unless `--characterize` is supplied. Neither path changes the physical model or reduced-mode formulation.
+See [v26 changes](CHANGES_v26.md) and [the execution guide](docs/methods/workflow-runtime.md) for durable attempts, shared caches, checkpoints, solve/time budgets, offline inspection/reporting and frozen-profile characterization. The native configuration retains directly checked cross/bar grids for propagation; Blocks 2/3 use the configured design wavelength(s), including retained characterization. The explicit `config/python_joint.json` configuration keeps edge-grid behavior unless `--characterize` is supplied. Neither path changes the physical model or reduced-mode formulation.
 
 ## Block 0: domain and mesh calibration (v25)
 
@@ -99,7 +105,7 @@ Choose one input flag per invocation. Without one, `run` resumes compatible comp
   theta = pi*u - 0.5952*sin(2*pi*u) + 0.0476*sin(4*pi*u), with u=z/L.
 
   Cross-state targets are Delta_beta_target=-Delta_beta_max*cos(theta) and kappa_target=0.5*Delta_beta_max*sin(theta).
-- Endpoint search evaluates input/output × cross/bar at the two wavelength-band bounds only, under the explicit assumption that the worst endpoint detuning occurs at one of those bounds. It holds h_gap=1.0 µm and shared h_rib=175 nm fixed, and refines only the two upper-guide endpoint widths. Those widths are then fixed in the spline optimization.
+- Endpoint search evaluates input/output × cross/bar at the configured design wavelength(s). Only the historical band-edge policy assumes its endpoint worst case occurs at a bound. It holds h_gap=1.0 µm and shared h_rib=175 nm fixed, and refines only the two upper-guide endpoint widths. Those widths are then fixed in the spline optimization.
 - Longitudinal w1 and d_c2c are open-clamped cubic B-splines whose bounded coefficients are the control values. Offset endpoints are exactly -8 µm and +8 µm. Optional slope and curvature limits are null by default; no process-specific limits are invented.
 
 ## Geometry assumptions that need confirmation

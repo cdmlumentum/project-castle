@@ -4,6 +4,8 @@ This diagnostic never changes production coefficients, caches or block handoffs.
 All optical samples come from the native MODE core. Synthetic inputs exist only
 in tests and cannot produce an eligible production recommendation.
 """
+
+from .spectral import verification_wavelengths
 from dataclasses import asdict, dataclass, replace
 from importlib.resources import files
 from pathlib import Path
@@ -182,15 +184,15 @@ def prepare(config, stage, profile_dir=None, limits=Limits()):
     if config.solver.calibration:
         grid = {k: getattr(base, k) for k in grid}
     profiles = {k: replace(p, **grid) for k, p in [('production', base), ('mesh', mesh), ('domain', domain)]}
-    wavelengths = np.linspace(config.device.wavelength_min_m, config.device.wavelength_max_m, 3)
+    wavelengths = verification_wavelengths(config)
     coarse, fine = profile_positions(config, solution) if stage == 'full' else (np.array([]), np.array([]))
     plan = {'method': METHOD, 'stage': stage, 'wavelengths_m': wavelengths.tolist(),
-        'coefficient_wavelengths_m': wavelengths[[0, -1]].tolist(),
+        'coefficient_wavelengths_m': np.unique(wavelengths[[0, -1]]).tolist(),
         'coarse_z_m': coarse.tolist(), 'z_m': fine.tolist(), 'source': source,
         'all_alignment_roots_m': alignment_roots(config, solution).tolist() if solution is not None else [],
         'alignment_coverage': 'At most one root, nearest the device midpoint; other roots are not certified',
         'profiles': {k: asdict(v) for k, v in profiles.items()}, 'limits': asdict(limits),
-        'nominal_fde_calls': 20+4*len(fine)*2,
+        'nominal_fde_calls': 6*len(wavelengths)+2+4*len(fine)*len(np.unique(wavelengths[[0,-1]])),
         'coverage': 'Lower screen: band edges and center. Coefficients: band edges at five z positions, including one representative alignment. No continuous-band or optimizer-envelope claim.',
         'scope': 'lower-mode approximation on this physical stack and fixed sampled profile; no optimizer or physical-device validation',
         'field_metric': 'Squared normalized transverse E overlap; not an E/H power integral',

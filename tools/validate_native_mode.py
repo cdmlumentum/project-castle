@@ -1,4 +1,4 @@
-"""Run licensed v23/native parity checks without installing the package."""
+"""Run licensed Python/native parity checks without installing the package."""
 
 from dataclasses import asdict, replace
 from contextlib import contextmanager
@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from vlac.block_io import write_json, load_block
 from vlac.config import load_config
+from vlac.spectral import verification_wavelengths
 from vlac.geometry import ClampedCubicProfile, make_geometry
 from vlac.modes import extract_coupling, field_overlap
 from vlac.native_backend import NativeLumapiBackend, column, scalar, load_native_functions
@@ -89,7 +90,12 @@ def native_block_smoke(backend, output=None):
     """Exercise standalone control flow with explicitly synthetic optical data."""
     session = backend.session
     with mode_temporary_directory(session) as folder:
-        bundle = prepare_bundle(backend.config, folder, width_samples=3)
+        # This fixture exercises the standalone alternative, not production optics.
+        fixture_config = replace(backend.config,
+            solver=replace(backend.config.solver,isolated_reference='removed_guide_v23',tracking_method='legacy',calibration=None),
+            optimizer=replace(backend.config.optimizer,method='bounded_powell',target_policy='fixed_ratio_blackman_v1'),
+            endpoint_search=replace(backend.config.endpoint_search,pso_lower_mode_state_independent=True))
+        bundle = prepare_bundle(fixture_config, folder, width_samples=3)
         session.eval("matlabload(" + json.dumps((bundle/"native_config.mat").as_posix()) + ");")
         synthetic = r'''
 function vlac_isolated(cfg,geometry,wavelength,guide,refs,compact) {
@@ -150,8 +156,8 @@ function vlac_block1_inspection(cfg,endpoint) {
             if number == 2 and (bool(scalar(value["optimizer_converged"])) or int(scalar(value["evaluations"])) != 3):
                 raise AssertionError("Native optimizer did not honor its smoke evaluation budget")
             target = bundle / "test_exports" / f"block{number}"
-            export_result(value, number, backend.config, target)
-            load_block(target, number, backend.config)
+            export_result(value, number, fixture_config, target)
+            load_block(target, number, fixture_config)
             checks.append({"name": f"native_block{number}_handoff", "passed": True,
                            "scope": "Synthetic control flow and real artifact validation; no optical performance claim"})
         # Execute the generated entry point too, preserving the synthetic functions.
@@ -171,7 +177,7 @@ function vlac_block1_inspection(cfg,endpoint) {
         from unittest.mock import patch
         with patch.object(NativeLumapiBackend, '_import_lumapi', side_effect=AssertionError('Offline MAT import opened MODE')):
             imported, _ = execute_bundle(bundle, 1, import_only=True)
-            load_block(imported, 1, backend.config)
+            load_block(imported, 1, fixture_config)
         checks.append({'name':'native_mat_offline_import','passed':True,
                        'scope':'MAT written by installed MODE; synthetic optical fixture'})
         session.eval('function vlac_block1_inspection(cfg,endpoint) { result=struct; result.ok=0; return result; }')
@@ -184,16 +190,16 @@ function vlac_block1_inspection(cfg,endpoint) {
             raise AssertionError('Incomplete LMS contains a stale solved FDE scene')
         with patch.object(NativeLumapiBackend, '_import_lumapi', side_effect=AssertionError('Recovery import opened MODE')):
             recovered, _ = execute_bundle(bundle, 1, import_only=True, last_successful=True)
-            load_block(recovered, 1, backend.config)
+            load_block(recovered, 1, fixture_config)
         checks.append({'name': 'native_block1_entry_export_and_failed_rerun', 'passed': True,
                        'scope': 'Synthetic execution/serialization only; inspection solve deliberately stubbed'})
-        seeded = prepare_bundle(backend.config, bundle/"seeded", profile_dir=bundle/"test_exports/block2")
+        seeded = prepare_bundle(fixture_config, bundle/"seeded", profile_dir=bundle/"test_exports/block2")
         session.eval("matlabload(" + json.dumps((seeded/"native_config.mat").as_posix()) + ");")
         session.eval("matlabload(" + json.dumps((seeded/"block2_native.mat").as_posix()) + ");")
         session.eval("vlac_seeded_bar=vlac_block3(vlac_cfg,block2_native);")
         seeded_value = session.getv("vlac_seeded_bar")
-        export_result(seeded_value, 3, backend.config, seeded/"test_export")
-        load_block(seeded/"test_export", 3, backend.config)
+        export_result(seeded_value, 3, fixture_config, seeded/"test_export")
+        load_block(seeded/"test_export", 3, fixture_config)
         checks.append({"name": "python_profile_to_native_bar_handoff", "passed": True,
                        "scope": "Synthetic saved-profile import; no optical performance claim"})
         # Restore the real FDE functions before any physical comparison.
@@ -203,11 +209,12 @@ function vlac_block1_inspection(cfg,endpoint) {
 
 
 def section(backend, config, state):
+    wavelength = float(verification_wavelengths(config)[len(verification_wavelengths(config))//2])
     liquid = backend.bank.liquid_cross if state == "cross" else backend.bank.liquid_bar
     geometry = make_geometry(config.geometry, w1_m=1.15e-6, h_rib_m=175e-9, h_gap_m=1e-6,
-                             d_c2c_m=0., state=state, liquid_index=float(liquid.index(1.3e-6)))
+                             d_c2c_m=0., state=state, liquid_index=float(liquid.index(wavelength)))
     started = time.perf_counter()
-    coefficients, reference = backend.evaluate_coefficients(geometry, 1.3e-6)
+    coefficients, reference = backend.evaluate_coefficients(geometry, wavelength)
     return coefficients, reference, time.perf_counter()-started
 
 
@@ -233,16 +240,17 @@ def compare_sections(original, native):
 
 def native_cache_checks(config, output):
     """Actual MODE data: cold solve, tracking reselection, then an offline disk hit."""
+    wavelength = float(verification_wavelengths(config)[len(verification_wavelengths(config))//2])
     from unittest.mock import patch
     cache_path = output/'cache_check.sqlite'
     with NativeLumapiBackend(config, cache_path=cache_path) as backend:
         cold = section(backend, config, 'cross')
         before = backend.budget.solves
-        liquid = float(backend.bank.liquid_cross.index(1.3e-6))
+        liquid = float(backend.bank.liquid_cross.index(wavelength))
         geometry = make_geometry(config.geometry, w1_m=1.15e-6, h_rib_m=175e-9, h_gap_m=1e-6,
                                  d_c2c_m=0., state='cross', liquid_index=liquid)
         started = time.perf_counter()
-        warm, reference = backend.evaluate_coefficients(geometry, 1.3e-6, references=(cold[1],), previous_kappa=cold[0].kappa)
+        warm, reference = backend.evaluate_coefficients(geometry, wavelength, references=(cold[1],), previous_kappa=cold[0].kappa)
         seconds = time.perf_counter()-started
         comparison = compare_sections(cold, (warm, reference, seconds))
         comparison['additional_warm_solves'] = backend.budget.solves-before
@@ -251,7 +259,7 @@ def native_cache_checks(config, output):
     with patch.object(NativeLumapiBackend, '_import_lumapi', side_effect=AssertionError('Disk hit opened MODE')):
         with NativeLumapiBackend(config, cache_path=cache_path) as backend:
             started = time.perf_counter()
-            coefficients, _ = backend.evaluate_coefficients(geometry, 1.3e-6)
+            coefficients, _ = backend.evaluate_coefficients(geometry, wavelength)
             comparison['offline_disk_hit_seconds'] = time.perf_counter()-started
             comparison['offline_disk_hit_passed'] = coefficients.kappa == cold[0].kappa
     comparison['passed'] &= comparison['offline_disk_hit_passed']
@@ -344,7 +352,7 @@ def main():
     parser.add_argument("--endpoint-dir", type=Path)
     parser.add_argument("--max-solves", type=int, default=24)
     parser.add_argument("--max-seconds", type=float, default=900)
-    parser.add_argument("--config", default=str(ROOT / "config/python_joint.json"))
+    parser.add_argument("--config", default=str(ROOT / "config/native.json"))
     parser.add_argument("--out", default=str(ROOT / "diagnostics/native_mode"))
     args = parser.parse_args()
     output = Path(args.out).resolve(); output.mkdir(parents=True, exist_ok=True)
@@ -377,16 +385,18 @@ def main():
             return 0 if report['status']=='passed' else 1
         original = {}
         if not args.math_only:
-            print("Running original v23 cross-sections (cross and bar)", flush=True)
-            with LumapiBackend(config) as backend:
+            print("Running Python-adapter cross-sections (cross and bar)", flush=True)
+            with LumapiBackend(config,cache_path=output/'python_optical_cache.sqlite') as backend:
                 for state in ("cross", "bar"):
                     print("Python baseline: " + state, flush=True)
                     original[state] = section(backend, config, state)
                 backend.session.save((output / "python_section.lms").as_posix())
         print("Loading native LSF library", flush=True)
-        with NativeLumapiBackend(config) as backend:
+        with NativeLumapiBackend(config,cache_path=output/'native_optical_cache.sqlite') as backend:
             report["math"] = math_checks(backend)
             report["native_block_smoke"] = native_block_smoke(backend, output)
+            # Restore production primitives after the explicitly synthetic fixture.
+            load_native_functions(backend.session,'vlac_core.lsf')
             if not args.math_only:
                 report["sections"] = {}
                 for state in ("cross", "bar"):

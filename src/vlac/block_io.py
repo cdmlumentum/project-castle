@@ -5,6 +5,8 @@ An atomic result file is the final commit of an exported block.
 """
 from __future__ import annotations
 
+from .spectral import design_wavelengths, is_single, spectral_identity, require_design_grid
+
 from dataclasses import asdict, fields
 from datetime import datetime, timezone
 import csv
@@ -20,7 +22,7 @@ from .endpoint_constraints import require_endpoint_constraints
 from .modes import Coefficients
 from .profiles import ProfileSolution, target_profiles
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 MODEL = 'full_width_slabs_v21;negative_to_positive_cross_target'
 COMPLEX_FIELDS = {'beta_upper','beta_lower','beta_plus','beta_minus','delta_beta','delta_pm','delta_12','kappa'}
 OPTIONAL_FLOATS = {'kappa_profile_check','overlap_upper_lower'}
@@ -63,6 +65,8 @@ def physics_signature(config, block):
                  'solver': {k:raw['solver'][k] for k in solver_keys},
                  'endpoint_constraints': {k:raw['endpoint_search'][k] for k in endpoint_keys},
                  'wavelength_bounds_m': [config.device.wavelength_min_m,config.device.wavelength_max_m]}
+    if is_single(config):
+        signature['spectral'] = spectral_identity(config)
     # Keep legacy signatures readable, but never mix the two reference physics.
     if config.solver.isolated_reference != 'removed_guide_v23':
         signature['isolated_reference'] = config.solver.isolated_reference
@@ -156,10 +160,10 @@ def decode_solution(raw):
 
 def validate_endpoint(endpoint, config):
     rows = endpoint.endpoint_records
-    wavelengths = [config.device.wavelength_min_m,config.device.wavelength_max_m]
+    wavelengths = design_wavelengths(config).tolist()
     required = {(end,state,w) for end in ('input','output') for state in ('cross','bar') for w in wavelengths}
-    if len(rows)!=8 or {(r['end'],r['state'],float(r['wavelength_m'])) for r in rows}!=required:
-        raise ValueError('Saved endpoint must contain eight unique matching state/end/band-edge cases.')
+    if len(rows)!=len(required) or {(r['end'],r['state'],float(r['wavelength_m'])) for r in rows}!=required:
+        raise ValueError('Saved endpoint must contain the unique matching state/end/design-wavelength cases.')
     if not np.array_equal(endpoint.wavelengths_m,wavelengths): raise ValueError('Saved endpoint wavelength array is inconsistent.')
     g = config.geometry
     for end,width in (('input',endpoint.w1_input_m),('output',endpoint.w1_output_m)):
@@ -182,7 +186,7 @@ def validate_endpoint(endpoint, config):
         raise ValueError('Saved endpoint height/gap is incompatible.')
     objective = min(abs(r['delta_beta_real_rad_per_m']) for r in rows)
     if not np.isfinite(endpoint.delta_beta_max_rad_per_m) or objective<=0 or not np.isclose(objective,endpoint.delta_beta_max_rad_per_m,rtol=1e-6,atol=1e-3):
-        raise ValueError('Saved endpoint objective does not match the eight verified cases.')
+        raise ValueError('Saved endpoint objective does not match the verified cases.')
     return require_endpoint_constraints(rows,config.endpoint_search)
 
 
@@ -213,11 +217,14 @@ def validate_solution(solution, endpoint, config):
         raise ValueError('Profile representation does not match its method/anchor coordinates.')
     from .geometry import solution_profiles
     width_profile, offset_profile = solution_profiles(config, solution)
-    for values, minimum in ((solution.z_m,3),(solution.wavelengths_m,2)):
+    for values, minimum in ((solution.z_m,3),(solution.wavelengths_m,1 if is_single(config) else 2)):
         if values.ndim!=1 or len(values)<minimum or not np.all(np.isfinite(values)) or np.any(np.diff(values)<=0):
             raise ValueError(f'Saved grid coordinates must be finite, increasing 1D arrays with at least {minimum} points.')
     if not np.allclose(solution.z_m[[0,-1]],[0,config.device.length_m],rtol=0,atol=1e-15): raise ValueError('Saved z grid does not cover the configured device length.')
-    if not np.allclose(solution.wavelengths_m[[0,-1]],endpoint.wavelengths_m,rtol=0,atol=1e-15): raise ValueError('Saved wavelength grid does not cover the band.')
+    if is_single(config):
+        require_design_grid(solution.wavelengths_m,config)
+    elif not np.allclose(solution.wavelengths_m[[0,-1]],endpoint.wavelengths_m,rtol=0,atol=1e-15):
+        raise ValueError('Saved wavelength grid does not cover the band.')
     g = config.geometry
     for values,bounds,ends in ((solution.w1_control_m,(g.w1_min_m,g.w1_max_m),(endpoint.w1_input_m,endpoint.w1_output_m)),
                               (solution.d_c2c_control_m,g.d_c2c_bounds_m,(g.d_c2c_input_m,g.d_c2c_output_m))):
@@ -285,7 +292,8 @@ def write_artifact(output, block, config, endpoint, *, solution=None, bar=None, 
     from .runtime import overall_status
     validation = dict(validation or {})
     validation['overall_status'] = overall_status(validation)
-    schema = SCHEMA_VERSION if solution is not None and solution.target_spec is not None and solution.target_spec['policy']=='feasible_kappa_blackman_v1' else 4
+    schema = (SCHEMA_VERSION if is_single(config) else
+              5 if solution is not None and solution.target_spec is not None and solution.target_spec['policy']=='feasible_kappa_blackman_v1' else 4)
     artifact = {'schema_version':schema,'block':block,'status':'complete','created_utc':datetime.now(timezone.utc).isoformat(),
                 'physics_signature':physics_signature(config,block),'config':config.as_dict(),
                 'payload':payload,'validation':validation or {},'source':source or {}}
@@ -298,11 +306,13 @@ def write_artifact(output, block, config, endpoint, *, solution=None, bar=None, 
 
 def _read_artifact(path, block, config):
     artifact = json.loads(path.read_text(encoding='utf-8'))
-    if artifact.get('schema_version') not in {1,2,4,SCHEMA_VERSION} or artifact.get('block')!=block or artifact.get('status')!='complete':
+    if artifact.get('schema_version') not in {1,2,4,5,SCHEMA_VERSION} or artifact.get('block')!=block or artifact.get('status')!='complete':
         raise ValueError('Unsupported, incomplete, or wrong-block artifact: '+str(path))
     expected = artifact.pop('sha256',None)
     if expected!=digest(artifact): raise ValueError('Saved artifact checksum mismatch: '+str(path))
     artifact['sha256'] = expected
+    if is_single(config) and artifact['schema_version'] < 6:
+        raise ValueError('Single-wavelength handoffs require schema 6; historical results cannot be relabeled.')
     if artifact['schema_version'] >= 2:
         content = digest({'physics': artifact['physics_signature'], 'payload': artifact['payload']})
         if content != artifact.get('content_id'): raise ValueError('Saved artifact content identity mismatch')

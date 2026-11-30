@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .spectral import design_wavelengths
+
 from dataclasses import dataclass
 from itertools import product
 import numpy as np
@@ -76,7 +78,7 @@ def search_endpoints_grid(
         if not g.h_rib_bounds_m[0] <= value <= g.h_rib_bounds_m[1]:
             raise ValueError(f"h_rib candidate {value} is outside its global bounds.")
 
-    wavelengths = np.asarray([d.wavelength_min_m, d.wavelength_max_m], dtype=float)
+    wavelengths = design_wavelengths(config)
     best_candidate = None
     best_endpoints = []
     candidate_records: list[dict] = []
@@ -219,7 +221,7 @@ def search_endpoints_grid(
         if best_candidate is None:
             raise RuntimeError(
                 "Endpoint grid search found no candidate satisfying the cross-state "
-                "endpoint sign restriction (input < 0, output > 0 at both band edges), increasing width and magnitude balance. "
+                "endpoint sign restriction (input < 0, output > 0 at the configured design wavelength(s)), increasing width and magnitude balance. "
                 "Width bounds were not changed."
             )
         history.append(

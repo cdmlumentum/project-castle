@@ -14,5 +14,9 @@
   "output": {
     "directory": "outputs/native_monotone",
     "cache_sqlite": "outputs/native_monotone/cache/native_fde_cache.sqlite"
+  },
+  "device": {
+    "wavelength_policy": "band_edges_v1",
+    "target_wavelength_m": 1.31e-06
   }
 }

@@ -26,5 +26,9 @@
   },
   "endpoint_search": {
     "pso_lower_mode_state_independent": false
+  },
+  "device": {
+    "wavelength_policy": "band_edges_v1",
+    "target_wavelength_m": 1.31e-06
   }
 }

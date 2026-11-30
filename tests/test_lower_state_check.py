@@ -63,7 +63,8 @@ class LowerStateCheckTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.out = Path(self.temp.name)/'check'
         self.config = load_config(ROOT/'config/native.json')
-        self.config = replace(self.config, solver=replace(self.config.solver, tracking_grid_nx=17, tracking_grid_ny=17),
+        # Preserve historical three-wavelength diagnostic coverage in these regressions.
+        self.config = replace(self.config,device=replace(self.config.device,wavelength_policy='band_edges_v1',wavelength_samples_initial=5,wavelength_samples_max=33), solver=replace(self.config.solver, tracking_grid_nx=17, tracking_grid_ny=17),
             propagation=replace(self.config.propagation, rk4_steps_initial=10, rk4_steps_max=80))
         SyntheticProbe.instances = []
         self.quiet = contextlib.redirect_stdout(io.StringIO())
@@ -92,6 +93,14 @@ class LowerStateCheckTests(unittest.TestCase):
         self.assertGreater(profiles['domain'].nx, profiles['production'].nx)
         self.assertEqual(profiles['domain'].dx_m, profiles['production'].dx_m)
         np.testing.assert_array_equal(profiles['domain'].grid()[0], profiles['production'].grid()[0])
+
+    def test_single_wavelength_screen_uses_eight_calls(self):
+        self.config = replace(self.config,device=replace(self.config.device,wavelength_policy='single_wavelength_v1',target_wavelength_m=1.31e-6,wavelength_samples_initial=1,wavelength_samples_max=1))
+        plan,_,_,_ = check.prepare(self.config,'screen')
+        self.assertEqual(plan['wavelengths_m'],[1.31e-6])
+        self.assertEqual(plan['coefficient_wavelengths_m'],[1.31e-6])
+        self.assertEqual(plan['nominal_fde_calls'],8)
+        self.assertEqual(self.run_check(stage='screen')['fresh_fde_calls'],8)
 
     def test_full_requires_compatible_saved_handoff(self):
         with self.assertRaisesRegex(ValueError, 'profile-dir'):

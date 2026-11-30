@@ -22,6 +22,9 @@ SWEEP_METHODS = frozenset({'sweep_anchored_v1', SEQUENTIAL_ANCHORS})
 @dataclass
 class DeviceConfig:
     length_m: float = 1.5e-3
+    wavelength_policy: str = 'single_wavelength_v1'
+    target_wavelength_m: float = 1.31e-6
+    # Material support interval; also the design bounds in historical band mode.
     wavelength_min_m: float = 1.26e-6
     wavelength_max_m: float = 1.34e-6
     wavelength_samples_initial: int = 5
@@ -221,6 +224,9 @@ class ExecutionConfig:
 class CharacterizationConfig:
     enabled: bool = False
     max_refinements: int = 4
+    # Explicit assessment only; never changes the design objective or geometry.
+    wavelengths_m: list[float] | None = None
+    wavelength_samples_max: int = 33
 
 
 @dataclass
@@ -265,12 +271,30 @@ class WorkflowConfig:
             self.endpoint_search,
             self.propagation,
         )
-        if d.length_m <= 0 or d.wavelength_min_m <= 0:
+        if (not all(math.isfinite(v) and v>0 for v in (d.length_m,d.wavelength_min_m,d.wavelength_max_m))):
             raise ValueError("Device length and wavelengths must be positive SI values.")
         if d.wavelength_max_m <= d.wavelength_min_m:
             raise ValueError("wavelength_max_m must exceed wavelength_min_m.")
-        if not (3 <= d.wavelength_samples_initial <= d.wavelength_samples_max):
+        from .spectral import SINGLE, BAND
+        if d.wavelength_policy not in {SINGLE, BAND}:
+            raise ValueError('Unsupported device.wavelength_policy.')
+        if isinstance(d.target_wavelength_m, bool) or not math.isfinite(d.target_wavelength_m) or d.target_wavelength_m <= 0:
+            raise ValueError('target_wavelength_m must be a finite positive SI wavelength.')
+        if d.wavelength_policy == SINGLE and not d.wavelength_min_m <= d.target_wavelength_m <= d.wavelength_max_m:
+            raise ValueError('The design wavelength must lie inside the material support interval wavelength_min_m/max_m.')
+        if (any(isinstance(v,bool) or not isinstance(v,int) for v in
+                (d.wavelength_samples_initial,d.wavelength_samples_max)) or
+                not ((1 if d.wavelength_policy == SINGLE else 3) <= d.wavelength_samples_initial <= d.wavelength_samples_max)):
             raise ValueError("Wavelength sample counts are inconsistent.")
+        assessment = self.characterization.wavelengths_m
+        if assessment is not None and (not assessment or any(isinstance(v, bool) or not math.isfinite(v)
+                or not d.wavelength_min_m <= v <= d.wavelength_max_m for v in assessment)
+                or any(b <= a for a, b in zip(assessment, assessment[1:]))):
+            raise ValueError('Assessment wavelengths must be finite, unique, increasing SI values within material support.')
+        if (isinstance(self.characterization.wavelength_samples_max, bool)
+                or not isinstance(self.characterization.wavelength_samples_max, int)
+                or self.characterization.wavelength_samples_max < max(1, len(assessment or []))):
+            raise ValueError('Characterization wavelength sample cap must cover its explicit assessment grid.')
         if not (3 <= d.z_samples_initial <= d.z_samples_max):
             raise ValueError("z sample counts are inconsistent.")
         if not (0 < g.w1_min_m < g.w1_max_m):
@@ -494,6 +518,11 @@ def load_config(path: str | Path) -> WorkflowConfig:
 
 def config_from_dict(raw: dict, *, project_root: str | Path | None = None) -> WorkflowConfig:
     """Rebuild saved configuration without relying on an output folder layout."""
+    device_raw = dict(raw.get('device', {}))
+    # Files without the new opt-in fields retain their historical semantics,
+    # including compact custom configs that omitted the entire device section.
+    if 'wavelength_policy' not in device_raw and 'target_wavelength_m' not in device_raw:
+        device_raw['wavelength_policy'] = 'band_edges_v1'
     geometry_raw = raw.get("geometry", {})
     geometry_values = {
         k: v
@@ -543,7 +572,7 @@ def config_from_dict(raw: dict, *, project_root: str | Path | None = None) -> Wo
             UserWarning, stacklevel=2,
         )
     cfg = WorkflowConfig(
-        device=DeviceConfig(**raw.get("device", {})),
+        device=DeviceConfig(**device_raw),
         geometry=_tuple_fields(GeometryConfig(**geometry_values), geometry_raw),
         materials=MaterialsConfig(**raw.get("materials", {})),
         solver=SolverConfig(**solver_raw),

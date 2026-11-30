@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .spectral import wavelength_from_nm, design_wavelengths, verification_wavelengths, wavelength_scope
+
 import argparse
 from contextlib import nullcontext
 from dataclasses import replace
@@ -159,7 +161,7 @@ def _run_workflow(
             if backend is not None:
                 backend.budget = budget
                 progress.start_stage('MODE API/license preflight',total=1,unit='startup checks')
-                backend.preflight(config.device.wavelength_min_m)
+                backend.preflight(float(design_wavelengths(config)[0]))
                 progress.update(1)
                 progress.finish_stage()
             if first==1:
@@ -228,7 +230,7 @@ def _run_endpoint_only(
         bank = build_material_bank(config)
         progress.start_stage("MODE API/license preflight", total=1, unit="startup checks")
         with _backend(config, cache_path=cache_path, progress=progress) as backend:
-            backend.preflight(0.5 * (config.device.wavelength_min_m + config.device.wavelength_max_m))
+            backend.preflight(float(verification_wavelengths(config)[len(verification_wavelengths(config))//2]))
             progress.update(1, detail="MODE session started; API/license launch succeeded")
             progress.finish_stage()
             endpoint = search_endpoints(backend, config, bank, progress=progress, output_dir=output)
@@ -265,7 +267,7 @@ def _run_endpoint_only(
             )})
         summary = {
             "status": "passed", "scope": "simulation block 1 only",
-            "optimization_objective": "maximize minimum absolute real detuning subject to increasing upper width, negative cross input, positive cross output and cross magnitude balance at both band edges",
+            "optimization_objective": "maximize minimum absolute real detuning subject to increasing upper width, negative cross input, positive cross output and cross magnitude balance at the configured design wavelength(s)",
             "cross_state_sign_verification": require_cross_state_signs(endpoint.endpoint_records),
             "endpoint_constraint_verification": require_endpoint_constraints(endpoint.endpoint_records, config.endpoint_search),
             "search_method": endpoint.search_method,
@@ -388,11 +390,17 @@ def _run_index_sensitivity(config, endpoint, solution, output, cache_path, *, pr
 
 
 def _execution_args(args):
-    return {key: getattr(args, key, None) for key in ('max_solves', 'max_seconds', 'no_resume', 'cache_dir')}
+    return {key: getattr(args, key, None) for key in ('max_solves', 'max_seconds', 'no_resume', 'cache_dir', 'wavelength_nm', 'assessment_wavelengths_nm')}
 
 
 def _execution_overrides(config, execution=None, characterize=False):
     settings = dict(execution or {})
+    wavelength_nm = settings.pop('wavelength_nm', None)
+    assessment = settings.pop('assessment_wavelengths_nm', None)
+    if wavelength_nm is not None:
+        config = replace(config, device=replace(config.device,wavelength_policy='single_wavelength_v1',target_wavelength_m=wavelength_from_nm(wavelength_nm)))
+    if assessment is not None:
+        config = replace(config, characterization=replace(config.characterization,enabled=True,wavelengths_m=[wavelength_from_nm(v) for v in assessment]))
     cache_dir = settings.pop('cache_dir', None)
     no_resume = settings.pop('no_resume', False)
     updates = {k:v for k,v in settings.items() if v is not None}
@@ -402,6 +410,7 @@ def _execution_overrides(config, execution=None, characterize=False):
         config = replace(config, output=replace(config.output, cache_sqlite=str(Path(cache_dir).resolve()/Path(config.output.cache_sqlite).name)))
     if characterize:
         config = replace(config, characterization=replace(config.characterization, enabled=True))
+    config.validate()
     return config
 
 
@@ -571,12 +580,20 @@ def _main(argv: list[str] | None = None) -> int:
     characterize.add_argument('--out')
     _add_solver_runtime_args(characterize)
     characterize.set_defaults(characterize=True)
+    characterize.add_argument('--assessment-wavelengths-nm',type=float,nargs='+',help='Explicit frozen-geometry spectral assessment; does not change the design wavelength.')
     sensitivity = subparsers.add_parser('sensitivity', help='Evaluate process-supplied cases on frozen Block 2 controls')
     sensitivity.add_argument('--config', default=str(DEFAULT_CONFIG))
     sensitivity.add_argument('--profile-dir', required=True)
     sensitivity.add_argument('--cases', required=True, help='JSON with process source and named SI perturbations')
     sensitivity.add_argument('--out', required=True)
     _add_solver_runtime_args(sensitivity)
+    def add_wavelength_option(command):
+        if '--config' in command._option_string_actions and '--wavelength-nm' not in command._option_string_actions:
+            command.add_argument('--wavelength-nm',type=float,help='Optimize/evaluate one design wavelength in nm (default configs: 1310 nm).')
+        for action in command._actions:
+            if isinstance(action,argparse._SubParsersAction):
+                for child in set(action.choices.values()): add_wavelength_option(child)
+    add_wavelength_option(parser)
     args = parser.parse_args(argv)
     if args.command == 'sensitivity':
         from .sensitivity import load_cases, run as run_sensitivity
@@ -592,7 +609,7 @@ def _main(argv: list[str] | None = None) -> int:
             return 2
     if args.command in {'inspect', 'report', 'plan', 'cache'}:
         from . import operations
-        config = load_config(args.config)
+        config = _execution_overrides(load_config(args.config),_execution_args(args))
         try:
             if args.command == 'inspect': result = operations.inspect(config, args.source_dir, args.block)
             elif args.command == 'report': result = {'output': str(operations.report(config, args.source_dir, args.block, args.out))}
@@ -611,7 +628,7 @@ def _main(argv: list[str] | None = None) -> int:
     if args.command in {'block0', 'verify-block0'}:
         from .block0 import run_calibration, verify_saved_design
         try:
-            config = _apply_runtime_overrides(load_config(args.config), api_path=args.api_path,
+            config = _apply_runtime_overrides(_execution_overrides(load_config(args.config),_execution_args(args)), api_path=args.api_path,
                 hide_gui=args.hide_gui, platform=args.platform, block0_dir=args.block0_dir)
             updates = {k: v for k, v in (('max_solves', args.max_solves), ('max_seconds', args.max_seconds)) if v is not None}
             if args.command == 'block0' and args.method == 'reduced' and args.max_seconds is None:
@@ -673,7 +690,7 @@ def _main(argv: list[str] | None = None) -> int:
             if number == 2 and config.optimizer.method == SEQUENTIAL_ANCHORS:
                 from .sequential_anchors import initial_workload
                 progress.checkpoint('required_17_anchor_work',initial_workload(config))
-                progress.note('Required work: 17 fixed geometry anchors and at least 33 direct z check locations at both band edges; hard-budget exhaustion is incomplete.',force=True)
+                progress.note('Required work: 17 fixed geometry anchors and at least 33 direct z check locations at the configured design wavelength(s); hard-budget exhaustion is incomplete.',force=True)
             source = getattr(args,{2:"endpoint_dir",3:"profile_dir",4:"bar_dir"}[number])
             artifact = blocks.run_single_block(number,config,output,source,backend_factory=_backend,progress=progress,
                                                 validation_only=args.block_validation)
@@ -693,7 +710,7 @@ def _main(argv: list[str] | None = None) -> int:
 
 
     if args.command == "validate":
-        config = load_config(args.config)
+        config = _execution_overrides(load_config(args.config),_execution_args(args))
         out = Path(args.out) if args.out else _output_path(config) / "validation_report.json"
         progress = ProgressReporter(
             "vlac validate",
@@ -824,7 +841,7 @@ def _main(argv: list[str] | None = None) -> int:
             "validation_scope": ("adaptive width search with five initial samples and a 13-width budget, plus fresh endpoint verification"
                                  if adaptive else "one-generation constrained Python PSO with fresh final mode solves"),
             "cross_state_sign_requirement": dict(CROSS_STATE_SIGN_REQUIREMENT),
-            "edge_wavelength_assumption": "only wavelength_min_m and wavelength_max_m are used by the endpoint objective",
+            "edge_wavelength_assumption": wavelength_scope(config),
             "lower_mode_assumption": ("one cross-state lower-guide mode per band edge is reused in both liquid states"
                                       if config.endpoint_search.pso_lower_mode_state_independent
                                       else "one lower-guide mode per liquid state and band edge; no cross-state reuse"),
@@ -836,7 +853,7 @@ def _main(argv: list[str] | None = None) -> int:
                 progress=progress,
             ) as backend:
                 progress.start_stage("MODE API/license preflight", total=1, unit="startup checks")
-                backend.preflight(0.5 * (config.device.wavelength_min_m + config.device.wavelength_max_m))
+                backend.preflight(float(verification_wavelengths(config)[len(verification_wavelengths(config))//2]))
                 progress.update(1)
                 progress.finish_stage()
                 endpoint = search(

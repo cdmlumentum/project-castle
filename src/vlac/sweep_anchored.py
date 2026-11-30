@@ -3,6 +3,8 @@
 No whole-profile optimizer or synthetic optical fallback is used. Table
 interpolation guides construction; published coefficients are direct FDE data.
 """
+
+from .spectral import design_wavelengths, wavelength_check
 from dataclasses import asdict
 import time
 import numpy as np
@@ -125,7 +127,7 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
     backend.require_endpoint_consistency(endpoint,progress=progress)
     o,d,g=config.optimizer,config.device,config.geometry
     capacity_policy = o.target_policy == FEASIBLE
-    waves=np.array([d.wavelength_min_m,d.wavelength_max_m])
+    waves=design_wavelengths(config)
     settings=asdict(o)
     for key in ('max_grid_refinements','max_function_evaluations_per_grid','complete_within_seconds'):
         settings.pop(key)
@@ -168,7 +170,7 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
         widths=np.linspace(endpoint.w1_input_m,endpoint.w1_output_m,nw)
         key=tuple(widths)
         if key not in state['width_tables']:
-            note(f'Sweep width: {nw} widths at the two band edges; isolated modes only.')
+            note(f'Sweep width: {nw} widths at {len(waves)} design wavelength(s); isolated modes only.')
             state['width_tables'][key]=timed(lambda: isolated_detuning_grid(backend,config,bank,endpoint,
                 None,np.linspace(0,d.length_m,nw),waves,width_samples=widths),nw*len(waves))
             save()
@@ -248,9 +250,9 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
             'width_target_error':float(np.max(abs(isolated.real-dt[None,:]))/scale),
             'offset_target_error':float(np.max(abs(actual_kappa-kt[None,:]))/kappa_scale),
             'target_policy':o.target_policy,'kappa_normalization_rad_per_m':kappa_scale})
-        record={'grid_refinement':refinement,'n_z':len(z),'n_wavelengths':2,
+        record={'grid_refinement':refinement,'n_z':len(z),'n_wavelengths':len(waves),
             'z_coefficient_interpolation_error':z_error,'wavelength_coefficient_interpolation_error':None,
-            'wavelength_check':'band_edges_only_no_interior_check','grid_converged':converged,
+            'wavelength_check':wavelength_check(config),'grid_converged':converged,
             'width_table_error':width_error,'coupling_table_error':coupling_error,
             'tolerance':d.grid_convergence_rtol}
         state['grid_history'].append(record)

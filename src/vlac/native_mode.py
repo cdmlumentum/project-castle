@@ -5,6 +5,8 @@ Preparing a bundle is offline. Running or importing it requires MODE/lumapi.
 
 from __future__ import annotations
 
+from .spectral import wavelength_from_nm, design_wavelengths
+
 import argparse
 from dataclasses import asdict, replace
 import hashlib
@@ -64,8 +66,6 @@ def prepare_bundle(config, output, *, endpoint_dir=None, profile_dir=None, width
     g, e, o, d = config.geometry, config.endpoint_search, config.optimizer, config.device
     if g.h_gap_bounds_m[0] != g.h_gap_bounds_m[1] or g.h_rib_bounds_m[0] != g.h_rib_bounds_m[1]:
         raise ValueError("Standalone native blocks currently require fixed h_gap and h_rib")
-    if not e.pso_lower_mode_state_independent:
-        raise ValueError("Standalone Block 1 requires the explicit state-independent lower-mode assumption")
     if o.maximum_slope_m_per_m is not None or o.maximum_curvature_per_m is not None:
         raise ValueError("Use the native Python backend with Powell for slope/curvature constraints; the standalone pattern optimizer does not support them")
     count = e.adaptive_max_widths if width_samples is None else width_samples
@@ -86,7 +86,7 @@ def prepare_bundle(config, output, *, endpoint_dir=None, profile_dir=None, width
     payload["geometry"]["h_gap_m"] = g.h_gap_bounds_m[0]
     payload["geometry"]["h_rib_m"] = g.h_rib_bounds_m[0]
     payload.update(
-        endpoint_wavelengths_m=column([d.wavelength_min_m, d.wavelength_max_m]),
+        endpoint_wavelengths_m=column(design_wavelengths(config)),
         endpoint_widths_m=column(np.linspace(g.w1_min_m, g.w1_max_m, count)),
         width_min_m=g.w1_min_m, width_max_m=g.w1_max_m,
         offset_min_m=g.d_c2c_bounds_m[0], offset_max_m=g.d_c2c_bounds_m[1],
@@ -177,7 +177,7 @@ def _endpoint(value, config):
     return EndpointSearchResult(
         float(scalar(value["h_gap_m"])), float(scalar(value["h_rib_m"])),
         float(scalar(value["w1_input_m"])), float(scalar(value["w1_output_m"])),
-        float(scalar(value["delta_scale"])), np.array([config.device.wavelength_min_m, config.device.wavelength_max_m]),
+        float(scalar(value["delta_scale"])), design_wavelengths(config),
         list(value["rows"]), [], bool(scalar(value.get("search_converged", 0.))), [], {},
         search_method=value["method"], search_summary={"fresh_verification_passed": True, "method": value["method"]},
     )
@@ -292,6 +292,7 @@ def main(argv=None):
     prepare = commands.add_parser("prepare", help="export standalone LSF blocks and material tables without launching MODE")
     prepare.add_argument("--config", required=True); prepare.add_argument("--out", required=True)
     prepare.add_argument("--width-samples", type=int)
+    prepare.add_argument("--wavelength-nm",type=float)
     prepare.add_argument('--block0-dir', help='Passed Block 0 directory or certificate.json.')
     source = prepare.add_mutually_exclusive_group()
     source.add_argument("--endpoint-dir"); source.add_argument("--profile-dir")
@@ -303,6 +304,9 @@ def main(argv=None):
     try:
         if args.command == "prepare":
             config = load_config(args.config)
+            if args.wavelength_nm is not None:
+                config = replace(config,device=replace(config.device,wavelength_policy='single_wavelength_v1',target_wavelength_m=wavelength_from_nm(args.wavelength_nm)))
+            config.validate()
             if args.block0_dir:
                 from .block0 import apply_certificate
                 config = apply_certificate(config, args.block0_dir)

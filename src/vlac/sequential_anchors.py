@@ -3,6 +3,8 @@
 Geometry knots never follow the coefficient validation grid. All optical data
 come from the supplied backend; synthetic optics are confined to labeled tests.
 """
+
+from .spectral import design_wavelengths, wavelength_check
 from dataclasses import asdict
 import time
 
@@ -41,10 +43,10 @@ def initial_workload(config):
     """Pre-license work disclosure, not a solve-count or runtime guarantee."""
     return {'method': SEQUENTIAL_ANCHORS, 'mandatory_geometry_anchors': GEOMETRY_ANCHORS,
         'mandatory_direct_check_locations': 2*GEOMETRY_ANCHORS-1,
-        'wavelength_count': 2, 'initial_width_table_slots': 2*config.optimizer.sweep_width_samples,
-        'initial_coupling_table_slots': 2*GEOMETRY_ANCHORS*config.optimizer.sweep_offset_samples,
-        'anchor_coefficient_slots': 2*GEOMETRY_ANCHORS,
-        'check_grid_coefficient_slots': 2*(2*GEOMETRY_ANCHORS-1),
+        'wavelength_count': len(design_wavelengths(config)), 'initial_width_table_slots': len(design_wavelengths(config))*config.optimizer.sweep_width_samples,
+        'initial_coupling_table_slots': len(design_wavelengths(config))*GEOMETRY_ANCHORS*config.optimizer.sweep_offset_samples,
+        'anchor_coefficient_slots': len(design_wavelengths(config))*GEOMETRY_ANCHORS,
+        'check_grid_coefficient_slots': len(design_wavelengths(config))*(2*GEOMETRY_ANCHORS-1),
         'note': 'Sample slots include reusable data and duplicate geometries; not fresh FDE calls. '
                 'Endpoint preflight, lower modes, capacity probes, tracking recovery and refinements add work. '
                 'Hard budgets can make the mandatory construction incomplete; no smaller geometry is substituted.'}
@@ -61,7 +63,7 @@ def optimize_sequential_anchors(backend, config, bank, endpoint, *, progress=Non
     config.validate()
     o, d, g = config.optimizer, config.device, config.geometry
     z = np.linspace(0., d.length_m, GEOMETRY_ANCHORS)
-    waves = np.array([d.wavelength_min_m, d.wavelength_max_m])
+    waves = design_wavelengths(config)
     scale = endpoint.delta_beta_max_rad_per_m
     if progress:
         progress.start_stage('Sequential 17-anchor construction', unit='tracked optical samples')
@@ -248,7 +250,7 @@ def optimize_sequential_anchors(backend, config, bank, endpoint, *, progress=Non
             'geometry_anchor_count': GEOMETRY_ANCHORS, 'n_wavelengths': len(waves),
             'z_coefficient_interpolation_error': z_error, 'tolerance': d.grid_convergence_rtol,
             'width_table_error': width_stage['table_error'], 'coupling_table_error': table_error,
-            'wavelength_check': 'band_edges_only_no_interior_check',
+            'wavelength_check': wavelength_check(config),
             'wavelength_coefficient_interpolation_error': None,
             'grid_converged': bool(z_error <= d.grid_convergence_rtol),
             'geometry_frozen_during_checks': True}
@@ -334,7 +336,7 @@ def validate_stages(solution, endpoint, config):
     table = np.asarray(width['isolated_delta_real_rad_per_m'])+1j*np.asarray(width['isolated_delta_imag_rad_per_m'])
     samples = np.asarray(width['sweep_width_m'])
     dt, _ = target_profiles(z, config.device.length_m, endpoint.delta_beta_max_rad_per_m)
-    if (isolated.shape != (2, GEOMETRY_ANCHORS) or table.shape != (2,len(samples))
+    if (isolated.shape != (len(design_wavelengths(config)), GEOMETRY_ANCHORS) or table.shape != (len(design_wavelengths(config)),len(samples))
             or len(samples)<3 or np.any(np.diff(samples)<=0)
             or not np.all(np.isfinite(table)) or not np.all(np.isfinite(isolated))):
         raise ValueError('Malformed direct width-stage evidence.')

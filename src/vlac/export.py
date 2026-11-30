@@ -183,7 +183,7 @@ def _plot_performance(out: Path, rows: list[dict]) -> None:
             axes[0].plot(
                 [r["wavelength_nm"] for r in selected],
                 [r["il_db"] for r in selected],
-                marker="o",
+                marker="o" if launch=="upper" else "s",
                 color=color,
                 linestyle="-" if launch == "upper" else "--",
                 label=state + suffix,
@@ -191,7 +191,7 @@ def _plot_performance(out: Path, rows: list[dict]) -> None:
             axes[1].plot(
                 [r["wavelength_nm"] for r in selected],
                 [r["xt_db"] for r in selected],
-                marker="o",
+                marker="o" if launch=="upper" else "s",
                 color=color,
                 linestyle="-" if launch == "upper" else "--",
                 label=state + suffix,
@@ -379,7 +379,7 @@ def export_run(
             "blackman_target_spec": solution.target_spec,
         },
         "endpoint_search_assumption": {
-            "wavelength_policy": "band_edges_only_by_design_assumption",
+            "wavelength_policy": config.device.wavelength_policy,
             "wavelengths_m": endpoint.wavelengths_m.tolist(),
             "search_method": endpoint.search_method,
             "cross_state_sign_verification": require_cross_state_signs(endpoint.endpoint_records),

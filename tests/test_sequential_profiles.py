@@ -283,7 +283,7 @@ class SequentialTests(unittest.TestCase):
         solution = self.optimize_once()
         solution.wavelengths_m = np.array([1.26e-6,1.3e-6,1.34e-6])
         self.backend.profile_calls.clear()
-        with tempfile.TemporaryDirectory() as folder,self.assertRaisesRegex(ValueError,'exactly the two'):
+        with tempfile.TemporaryDirectory() as folder,self.assertRaisesRegex(ValueError,'design wavelength policy'):
             run_bar(self.backend,self.config,self.bank,self.endpoint,solution,folder)
         self.assertEqual(self.backend.profile_calls,[])
 

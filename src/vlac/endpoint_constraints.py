@@ -10,7 +10,7 @@ CROSS_STATE_SIGN_REQUIREMENT = {
     "delta_beta_convention": "beta_upper - beta_lower",
     "input_real_delta_beta": "< 0",
     "output_real_delta_beta": "> 0",
-    "wavelength_policy": "both configured band edges",
+    "wavelength_policy": "configured design wavelengths",
 }
 
 
@@ -39,10 +39,11 @@ def cross_state_sign_report(records: list[dict]) -> dict:
               for end in ("input", "output")}
     wavelengths = {end: sorted(row["wavelength_m"] for row in rows)
                    for end, rows in by_end.items()}
-    if (len(selected) != 4 or any(len(rows) != 2 for rows in by_end.values())
-            or len(set(wavelengths["input"])) != 2
+    if (len(wavelengths['input']) not in (1, 2) or len(selected) != 2*len(wavelengths['input'])
+            or any(len(rows) != len(wavelengths['input']) for rows in by_end.values())
+            or len(set(wavelengths["input"])) != len(wavelengths['input'])
             or wavelengths["input"] != wavelengths["output"]):
-        raise ValueError("Endpoint sign check requires two matching, distinct cross-state band edges at each end.")
+        raise ValueError("Endpoint sign check requires one or two matching, distinct cross-state design wavelengths at each end.")
     checks = []
     for row in selected:
         value = float(row["delta_beta_real_rad_per_m"])
@@ -109,7 +110,7 @@ def endpoint_constraint_report(records: list[dict], settings) -> dict:
                        "passed": finite and mismatch <= settings.cross_magnitude_balance_rtol})
     worst = max(c["relative_mismatch"] for c in checks) if all(c["relative_mismatch"] is not None for c in checks) else None
     balance = {"passed": all(c["passed"] for c in checks),
-               "definition": "2*abs(abs(delta_in)-abs(delta_out))/(abs(delta_in)+abs(delta_out)) at each band edge",
+               "definition": "2*abs(abs(delta_in)-abs(delta_out))/(abs(delta_in)+abs(delta_out)) at each design wavelength",
                "relative_tolerance": settings.cross_magnitude_balance_rtol,
                "maximum_relative_mismatch": worst, "checks": checks}
     score = min(abs(float(r["delta_beta_real_rad_per_m"])) for r in records)

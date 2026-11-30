@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .spectral import design_wavelengths, wavelength_check
+
 import numpy as np
 from scipy.optimize import minimize, Bounds
 from scipy.interpolate import PchipInterpolator
@@ -99,7 +101,7 @@ def optimize_profiles(backend, config: WorkflowConfig, bank: MaterialBank, endpo
         from .monotone import linear_coordinates
         initial = linear_coordinates(ncp) if sequential else np.tile(linear_coordinates(ncp),2)
     z = np.linspace(0,d.length_m,d.z_samples_initial)
-    wavelengths = np.array([d.wavelength_min_m, d.wavelength_max_m])
+    wavelengths = design_wavelengths(config)
     history, grid_history = [], []
     converged = False
     evaluations_completed = 0
@@ -127,7 +129,7 @@ def optimize_profiles(backend, config: WorkflowConfig, bank: MaterialBank, endpo
             history, grid_history = saved['history'], saved['grid_history']
             width_state = saved.get('width_state')
             wavelengths = saved.get('wavelengths', wavelengths)
-            if not np.array_equal(wavelengths,[d.wavelength_min_m,d.wavelength_max_m]):
+            if not np.array_equal(wavelengths,design_wavelengths(config)):
                 raise ValueError('Block 2 cannot resume an interior-wavelength grid.')
             if saved.get('converged_solution') is not None:
                 return saved['converged_solution']
@@ -311,7 +313,7 @@ def optimize_profiles(backend, config: WorkflowConfig, bank: MaterialBank, endpo
         row = {"grid_refinement":refinement,"n_z":len(z),"n_wavelengths":len(wavelengths),
                "z_coefficient_interpolation_error":errors["z"],
                "wavelength_coefficient_interpolation_error":errors.get('wavelength'),
-               "wavelength_check":"band_edges_only_no_interior_check",
+               "wavelength_check":wavelength_check(config),
                "validation_axis_counts":checked_counts,"requested_refinement_axes":requests,
                "grid_converged":converged,"tolerance":d.grid_convergence_rtol}
         grid_history.append(row)

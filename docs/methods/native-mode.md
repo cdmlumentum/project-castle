@@ -1,5 +1,8 @@
 # Native MODE development and execution
 
+The default wavelength policy is now [single_wavelength_v1 at 1310 nm](single-wavelength.md).
+Historical explicit band configs retain their two-edge behavior.
+
 The default configs now select the named `retained_slabs_v1` isolated reference:
 both slabs remain and only the other ridge is removed. Lower endpoint modes are
 computed separately by liquid state. Historical handoffs require matching
@@ -26,7 +29,7 @@ For certified transverse domains and meshes, see [Block 0 convergence](block0-co
 
 The native standalone algorithms are alternatives to the adaptive search and Powell optimizer. A sampled-width result is the best feasible directly sampled pair; it does not claim search convergence or a global optimum. The coordinate pattern search terminates when its normalized step becomes sufficiently small or its evaluation budget is exhausted. A budget-limited result needs review.
 
-The package writes schema 5 for capacity-target profiles and schema 4 for historical fixed-ratio profiles/endpoints. Compatible schemas 1, 2 and 4 remain readable. Schema 4 records the profile representation and independent anchor coordinates; schema 5 adds an explicit target specification and direct capacity evidence. Experimental schema 3 is not accepted. It caches raw candidates, tracked coefficients and complete matching grids. Python traverses z/wavelength samples in the established tracking order; missing raw solves are sent to MODE in bounded batches. This adds raw-field transfer/storage costs while avoiding repeated eigensolves across grids. See [the v26 execution guide](workflow-runtime.md) for budgets, checkpoints and retained characterization.
+The package writes schema 6 for single-wavelength handoffs, schema 5 for band-mode capacity profiles and schema 4 for historical band-mode fixed-ratio profiles/endpoints. Compatible schemas 1, 2 and 4 remain readable. Schema 4 records the profile representation and independent anchor coordinates; schema 5 adds an explicit target specification and direct capacity evidence. Experimental schema 3 is not accepted. It caches raw candidates, tracked coefficients and complete matching grids. Python traverses z/wavelength samples in the established tracking order; missing raw solves are sent to MODE in bounded batches. This adds raw-field transfer/storage costs while avoiding repeated eigensolves across grids. See [the v26 execution guide](workflow-runtime.md) for budgets, checkpoints and retained characterization.
 
 The initial local comparison took approximately 75 versus 94 seconds for the Python/native cross-state sample and 98 versus 108 seconds for the bar-state sample. These are single samples under the current machine load. Keep Powell in Python and profile the repeated solve/cache boundary before making a speed-driven migration decision.
 

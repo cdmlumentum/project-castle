@@ -6,6 +6,8 @@ objective evaluation, mode checks, progress and exports stay in Python.
 
 from __future__ import annotations
 
+from .spectral import design_wavelengths
+
 import csv
 from dataclasses import dataclass
 import json
@@ -129,7 +131,7 @@ def run_particle_swarm(
     if not np.isfinite(best_score):
         raise RuntimeError(
             "Python PSO found no candidate satisfying all mode checks and the cross-state "
-            "endpoint sign restriction (input < 0, output > 0 at both band edges), increasing width and magnitude balance. "
+            "endpoint sign restriction (input < 0, output > 0 at the configured design wavelength(s)), increasing width and magnitude balance. "
             "Review endpoint_pso_particles.csv and the configured widths/materials. "
             "Width bounds were not changed."
         )
@@ -151,7 +153,7 @@ def _write_csv(path: Path, rows: list[dict]) -> None:
 
 
 def generation_detuning_fields(records: list[dict]) -> dict:
-    """Eight signed edge values and four signed worst-edge summaries."""
+    """Signed design-wavelength values and four signed worst-case summaries."""
     result = {}
     for state in ("cross", "bar"):
         for end, label in (("input", "in"), ("output", "out")):
@@ -159,9 +161,9 @@ def generation_detuning_fields(records: list[dict]) -> dict:
                 (r for r in records if r["state"] == state and r["end"] == end),
                 key=lambda r: r["wavelength_m"],
             )
-            if len(selected) != 2:
-                raise RuntimeError(f"Expected two band edges for {state} {end}.")
-            for edge, row in zip(("min", "max"), selected):
+            if len(selected) not in (1,2) or len({r['wavelength_m'] for r in selected}) != len(selected):
+                raise RuntimeError(f"Expected one or two distinct design wavelengths for {state} {end}.")
+            for edge, row in zip(("target",) if len(selected)==1 else ("min", "max"), selected):
                 result[f"delta_beta_{state}_{label}_lambda_{edge}_rad_per_m"] = row["delta_beta_real_rad_per_m"]
             worst = min(selected, key=lambda r: abs(r["delta_beta_real_rad_per_m"]))
             result[f"delta_beta_{state}_{label}_rad_per_m"] = worst["delta_beta_real_rad_per_m"]
@@ -174,7 +176,7 @@ class EndpointEvaluator:
 
     def __init__(self, backend, config: WorkflowConfig, bank: MaterialBank, *, progress=None):
         self.backend, self.config, self.bank, self.progress = backend, config, bank, progress
-        self.wavelengths = [config.device.wavelength_min_m, config.device.wavelength_max_m]
+        self.wavelengths = design_wavelengths(config).tolist()
         self.lower_modes: dict = {}
 
     @property
@@ -183,7 +185,7 @@ class EndpointEvaluator:
 
     @property
     def fresh_verification_solves(self):
-        return 8 + 2*len(self.lower_states)
+        return (4 + len(self.lower_states))*len(self.wavelengths)
 
     def lower_mode(self, state, wavelength):
         key = wavelength if len(self.lower_states) == 1 else (state, wavelength)
@@ -309,7 +311,7 @@ def search_endpoints_python_pso(
         (out / name).write_text("", encoding="utf-8")
     evaluator = EndpointEvaluator(backend, config, bank, progress=progress)
     if progress:
-        progress.start_stage("Precompute lower-guide modes", total=2*len(evaluator.lower_states), unit="state/band-edge modes")
+        progress.start_stage("Precompute lower-guide modes", total=len(evaluator.wavelengths)*len(evaluator.lower_states), unit="state/wavelength modes")
     evaluator.precompute_lower()
     if progress:
         progress.finish_stage()
@@ -418,7 +420,7 @@ def search_endpoints_python_pso(
     _write_json(out / "endpoint_pso_verification.json", verification)
     backend._block1_mode_profiles = evaluator.mode_profiles
     if progress:
-        progress.finish_stage(f"{evaluator.fresh_verification_solves} fresh FDE mode solves and all eight detunings verified")
+        progress.finish_stage(f"{evaluator.fresh_verification_solves} fresh FDE mode solves and all {len(records)} detunings verified")
     summary = {
         "backend": "python_pso", "generation_size": settings.pso_generation_size,
         "generations_completed": result.generations, "max_generations": settings.pso_max_generations,

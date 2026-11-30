@@ -3,6 +3,8 @@
 This diagnostic preserves the Block 1 target and never publishes new endpoints
 or Block 2 geometry. All optical samples are real native FDE calculations.
 """
+
+from .spectral import design_wavelengths
 import argparse
 from contextlib import closing
 from dataclasses import asdict, replace
@@ -108,7 +110,7 @@ def run(config, profile_dir, out, *, samples=17, old_cache=None):
     if (out/'report.json').exists():
         raise FileExistsError('Use a new diagnostic output directory')
     out.mkdir(parents=True, exist_ok=True)
-    waves = np.array([config.device.wavelength_min_m, config.device.wavelength_max_m])
+    waves = design_wavelengths(config)
     center = float(solution_profiles(config, solution)[0](config.device.length_m/2))
     lo, hi = endpoint.w1_input_m, endpoint.w1_output_m
     prior = np.asarray(solution.w1_control_m)

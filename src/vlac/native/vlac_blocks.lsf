@@ -24,28 +24,36 @@ function vlac_endpoint_mode(cfg,geometry,wavelength,guide,previous,has_previous)
 }
 
 function vlac_endpoint_lower(cfg) {
-    result=struct; result.ok=0; modes=cell(2); previous=0;
-    for (iw=1:2) {
-        wavelength=cfg.endpoint_wavelengths_m(iw);
-        geometry=vlac_geometry(cfg,cfg.width_min_m,0,wavelength,"cross",cfg.geometry.h_gap_m,cfg.geometry.h_rib_m);
-        selected=vlac_endpoint_mode(cfg,geometry,wavelength,"lower",previous,iw>1);
-        if (!selected.ok) { result.error=selected.error; return result; }
-        modes{iw}=selected; previous=selected.mode;
+    nw=length(cfg.endpoint_wavelengths_m); ns=2;
+    if (cfg.endpoint_lower_state_independent) { ns=1; }
+    states=cell(2); states{1}="cross"; states{2}="bar";
+    result=struct; result.ok=0; modes=cell(ns*nw);
+    for (is=1:ns) {
+        previous=0;
+        for (iw=1:nw) {
+            wavelength=cfg.endpoint_wavelengths_m(iw);
+            geometry=vlac_geometry(cfg,cfg.width_min_m,0,wavelength,states{is},cfg.geometry.h_gap_m,cfg.geometry.h_rib_m);
+            selected=vlac_endpoint_mode(cfg,geometry,wavelength,"lower",previous,iw>1);
+            if (!selected.ok) { result.error=selected.error; return result; }
+            modes{(is-1)*nw+iw}=selected; previous=selected.mode;
+        }
     }
-    result.ok=1; result.items=modes; return result;
+    result.ok=1; result.items=modes; result.states=ns; return result;
 }
 
 function vlac_endpoint_sample(cfg,width,lower_value) {
     result=struct; result.ok=0; result.error=""; result.width_m=width;
-    rows=cell(4); modes=cell(4); deltas=matrix(4,1); states=cell(2); states{1}="cross"; states{2}="bar";
+    nw=length(cfg.endpoint_wavelengths_m); rows=cell(2*nw); modes=cell(2*nw); deltas=matrix(2*nw,1); states=cell(2); states{1}="cross"; states{2}="bar";
     for (state_index=1:2) {
         state=states{state_index}; previous=0;
-        for (iw=1:2) {
+        for (iw=1:nw) {
             wavelength=cfg.endpoint_wavelengths_m(iw);
             geometry=vlac_geometry(cfg,width,0,wavelength,state,cfg.geometry.h_gap_m,cfg.geometry.h_rib_m);
             upper_value=vlac_endpoint_mode(cfg,geometry,wavelength,"upper",previous,iw>1);
             if (!upper_value.ok) { result.error=upper_value.error; return result; }
-            previous=upper_value.mode; lower_mode=lower_value.items{iw};
+            previous=upper_value.mode; lower_index=iw;
+            if (!cfg.endpoint_lower_state_independent) { lower_index=(state_index-1)*nw+iw; }
+            lower_mode=lower_value.items{lower_index};
             beta_upper=2*pi*upper_value.mode.neff/wavelength; beta_lower=2*pi*lower_mode.mode.neff/wavelength;
             row=struct; row.h_gap_m=geometry.h_gap_m; row.h_rib_m=geometry.h_rib_m;
             row.w1_m=width; row.end="width"; row.d_c2c_m=0; row.state=state; row.wavelength_m=wavelength;
@@ -55,7 +63,7 @@ function vlac_endpoint_sample(cfg,width,lower_value) {
             row.upper_mode_identity=upper_value.mode.identity; row.lower_mode_identity=lower_mode.mode.identity;
             row.upper_te_fraction=upper_value.mode.te_fraction; row.lower_te_fraction=lower_mode.mode.te_fraction;
             row.upper_tracking_overlap=upper_value.overlap; row.lower_tracking_overlap=lower_mode.overlap;
-            idx=(state_index-1)*2+iw; rows{idx}=row; modes{idx}=upper_value.mode; deltas(idx)=real(beta_upper-beta_lower);
+            idx=(state_index-1)*nw+iw; rows{idx}=row; modes{idx}=upper_value.mode; deltas(idx)=real(beta_upper-beta_lower);
         }
     }
     result.ok=1; result.rows=rows; result.modes=modes; result.deltas=deltas;
@@ -66,8 +74,8 @@ function vlac_endpoint_pair(cfg,first,second) {
     result=struct; result.ok=0; result.score=0; result.mismatch=2;
     if ((!first.ok)|(!second.ok)) { return result; }
     if (first.width_m>=second.width_m) { return result; }
-    if ((max(first.deltas(1:2))>=0)|(min(second.deltas(1:2))<=0)) { return result; }
-    mismatch=max(2*abs(abs(first.deltas(1:2))-abs(second.deltas(1:2)))/(abs(first.deltas(1:2))+abs(second.deltas(1:2))));
+    if ((max(first.deltas(1:length(cfg.endpoint_wavelengths_m)))>=0)|(min(second.deltas(1:length(cfg.endpoint_wavelengths_m)))<=0)) { return result; }
+    mismatch=max(2*abs(abs(first.deltas(1:length(cfg.endpoint_wavelengths_m)))-abs(second.deltas(1:length(cfg.endpoint_wavelengths_m))))/(abs(first.deltas(1:length(cfg.endpoint_wavelengths_m)))+abs(second.deltas(1:length(cfg.endpoint_wavelengths_m)))));
     result.mismatch=mismatch;
     if (mismatch>cfg.endpoint_balance_rtol) { return result; }
     result.ok=1; result.score=min([first.score,second.score]); return result;
@@ -115,7 +123,7 @@ function vlac_block1(cfg) {
     }
     result.widths_m=widths;
     if (first_index==0) { return result; }
-    # Ten completely fresh verification solves, with no solver cache.
+    # Independently verify every state/end/design-wavelength mode, with no solver cache.
     verified_lower=vlac_endpoint_lower(cfg);
     if (!verified_lower.ok) { result.error=verified_lower.error; return result; }
     first=vlac_endpoint_sample(cfg,widths(first_index),verified_lower);
@@ -125,25 +133,31 @@ function vlac_block1(cfg) {
     original_first=samples{first_index}; original_second=samples{second_index};
     error=max([max(abs(first.deltas-original_first.deltas)/(1e-3+1e-6*abs(original_first.deltas))),max(abs(second.deltas-original_second.deltas)/(1e-3+1e-6*abs(original_second.deltas)))]);
     if (error>1) { result.error="fresh_endpoint_verification_mismatch"; return result; }
-    rows=cell(8);
-    for (idx=1:4) {
+    nw=length(cfg.endpoint_wavelengths_m); nr=2*nw;
+    rows=cell(2*nr);
+    for (idx=1:nr) {
         row=first.rows{idx}; row.end="input"; row.d_c2c_m=cfg.offset_input_m; rows{idx}=row;
-        row=second.rows{idx}; row.end="output"; row.d_c2c_m=cfg.offset_output_m; rows{idx+4}=row;
+        row=second.rows{idx}; row.end="output"; row.d_c2c_m=cfg.offset_output_m; rows{idx+nr}=row;
     }
     result.ok=1; result.error=""; result.w1_input_m=first.width_m; result.w1_output_m=second.width_m;
     result.delta_scale=pair.score; result.rows=rows; result.maximum_relative_mismatch=pair.mismatch;
     result.h_gap_m=cfg.geometry.h_gap_m; result.h_rib_m=cfg.geometry.h_rib_m;
-    profiles=cell(10);
-    for (iw=1:2) {
-        selected=verified_lower.items{iw}; wavelength=cfg.endpoint_wavelengths_m(iw);
-        geometry=vlac_geometry(cfg,cfg.width_min_m,0,wavelength,"cross",cfg.geometry.h_gap_m,cfg.geometry.h_rib_m);
-        profiles{iw}=vlac_endpoint_profile(cfg,selected.mode,geometry,wavelength,"lower","both");
+    nl=verified_lower.states; profiles=cell((4+nl)*nw);
+    states=cell(2); states{1}="cross"; states{2}="bar";
+    for (is=1:nl) {
+        for (iw=1:nw) {
+            index=(is-1)*nw+iw;
+            selected=verified_lower.items{index}; wavelength=cfg.endpoint_wavelengths_m(iw);
+            geometry=vlac_geometry(cfg,cfg.width_min_m,0,wavelength,states{is},cfg.geometry.h_gap_m,cfg.geometry.h_rib_m);
+            packet=vlac_endpoint_profile(cfg,selected.mode,geometry,wavelength,"lower","both");
+            packet.shared_states=(nl==1); profiles{index}=packet;
+        }
     }
-    for (idx=1:4) {
+    for (idx=1:nr) {
         row=rows{idx}; geometry=vlac_geometry(cfg,first.width_m,cfg.offset_input_m,row.wavelength_m,row.state,cfg.geometry.h_gap_m,cfg.geometry.h_rib_m);
-        profiles{idx+2}=vlac_endpoint_profile(cfg,first.modes{idx},geometry,row.wavelength_m,"upper","input");
-        row=rows{idx+4}; geometry=vlac_geometry(cfg,second.width_m,cfg.offset_output_m,row.wavelength_m,row.state,cfg.geometry.h_gap_m,cfg.geometry.h_rib_m);
-        profiles{idx+6}=vlac_endpoint_profile(cfg,second.modes{idx},geometry,row.wavelength_m,"upper","output");
+        profiles{idx+nl*nw}=vlac_endpoint_profile(cfg,first.modes{idx},geometry,row.wavelength_m,"upper","input");
+        row=rows{idx+nr}; geometry=vlac_geometry(cfg,second.width_m,cfg.offset_output_m,row.wavelength_m,row.state,cfg.geometry.h_gap_m,cfg.geometry.h_rib_m);
+        profiles{idx+(nl+2)*nw}=vlac_endpoint_profile(cfg,second.modes{idx},geometry,row.wavelength_m,"upper","output");
     }
     result.mode_profiles=profiles;
     result.fresh_verification_passed=1; return result;
@@ -224,14 +238,14 @@ function vlac_grid_checks(cfg,request,base,check_wavelength) {
         result.z_error=vlac_axis_error(base,checked,request.z_m,refined.z_m,"z",request.delta_scale);
     }
     refined=request;
-    if (check_wavelength & ((2*length(request.wavelengths_m)-1)<=cfg.wavelength_samples_max)) {
+    if (check_wavelength & (length(request.wavelengths_m)>1) & ((2*length(request.wavelengths_m)-1)<=cfg.wavelength_samples_max)) {
         refined.wavelengths_m=linspace(cfg.endpoint_wavelengths_m(1),cfg.endpoint_wavelengths_m(2),2*length(request.wavelengths_m)-1);
         checked=vlac_profile(cfg,refined);
         if (!checked.ok) { result.ok=0; result.error=checked.error; return result; }
         result.wavelength_error=vlac_axis_error(base,checked,request.wavelengths_m,refined.wavelengths_m,"wavelength",request.delta_scale);
     }
     result.passed=(result.z_error>=0)&(result.z_error<=cfg.grid_tolerance);
-    if (check_wavelength) { result.passed=result.passed&(result.wavelength_error>=0)&(result.wavelength_error<=cfg.grid_tolerance); }
+    if (check_wavelength & (length(request.wavelengths_m)>1)) { result.passed=result.passed&(result.wavelength_error>=0)&(result.wavelength_error<=cfg.grid_tolerance); }
     return result;
 }
 
@@ -312,7 +326,7 @@ function vlac_block3(cfg,profile) {
     if (profile.bundle_id!=cfg.bundle_id) { return result; }
     result.bundle_id=cfg.bundle_id;
     request=profile.request; request.state="bar";
-    if (length(request.wavelengths_m)!=2) { result.error="block3_requires_endpoint_wavelengths_only"; return result; }
+    if (length(request.wavelengths_m)!=length(cfg.endpoint_wavelengths_m)) { result.error="block3_requires_endpoint_wavelengths_only"; return result; }
     if (max(abs(request.wavelengths_m-cfg.endpoint_wavelengths_m))>1e-15) { result.error="block3_requires_endpoint_wavelengths_only"; return result; }
     grid=vlac_profile(cfg,request);
     if (!grid.ok) { return grid; }

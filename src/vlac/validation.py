@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .spectral import design_wavelengths, verification_wavelengths
+
 import json
 from pathlib import Path
 import numpy as np
@@ -252,7 +254,7 @@ def validate_endpoint_isolated_domain(
     """
     g, d = config.geometry, config.device
     width = 0.5 * (g.w1_min_m + g.w1_max_m)
-    wavelengths = (d.wavelength_min_m, d.wavelength_max_m)
+    wavelengths = design_wavelengths(config)
     ends = (
         ("input", g.d_c2c_input_m),
         ("output", g.d_c2c_output_m),
@@ -437,7 +439,7 @@ def run_fde_validation(config: WorkflowConfig, *, progress=None) -> dict:
     g, d = config.geometry, config.device
     hrib = float(np.mean(g.h_rib_bounds_m))
     hgap = float(np.mean(g.h_gap_bounds_m))
-    wavelength = (d.wavelength_min_m + d.wavelength_max_m) / 2
+    wavelength = float(verification_wavelengths(config)[len(verification_wavelengths(config))//2])
     # A cold-cache default validation performs 49 existing findmodes calls plus
     # 20 isolated-mode calls for the compact/full endpoint comparison.
     expected_solves = (
@@ -485,7 +487,7 @@ def run_fde_validation(config: WorkflowConfig, *, progress=None) -> dict:
             )
 
         z_values = np.linspace(0, d.length_m, 3)
-        wavelengths = np.linspace(d.wavelength_min_m, d.wavelength_max_m, 3)
+        wavelengths = verification_wavelengths(config)
         prev_lambda_refs: list[ModeReference | None] = [None] * len(z_values)
         overlap_rows = []
         if progress:

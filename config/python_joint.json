@@ -7,7 +7,9 @@
     "z_samples_initial": 5,
     "z_samples_max": 33,
     "wavelength_samples_max": 33,
-    "grid_convergence_rtol": 0.01
+    "grid_convergence_rtol": 0.01,
+    "wavelength_policy": "band_edges_v1",
+    "target_wavelength_m": 1.31e-06
   },
   "geometry": {
     "w1_min_m": 3e-07,

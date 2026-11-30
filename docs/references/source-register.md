@@ -72,3 +72,15 @@ Use a short, stable ID such as `REF-001`. In **Relevance to workflow**, name the
   completed 120 solves but failed the vertical mesh gate. Current as diagnostic
   evidence; neither convergence certification nor physical validation.
   [Implementation and validation boundary](../methods/retained-slabs.md).
+
+## Single-wavelength design (v0.29.0, 2026-11-30)
+
+- User-authorized `single_wavelength_v1`: default 1310 nm for design and all block
+  checks, with optional frozen-geometry spectral assessment. This is a named
+  project alternative to the historical band-edge policy; REF-002/004 motivate
+  the separate detuning/coupling design, not a bandwidth or performance claim.
+- [Ansys FDE material settings](https://optics.ansys.com/hc/en-us/articles/360034916973-FDE-solver-Simulation-object),
+  reviewed 2026-11-30: sampled-material interpolation and independent fitting
+  interval. The implementation preserves material support sampling when the
+  design wavelength axis becomes a singleton. Installed v221 primitives remain
+  unchanged. See [method and compatibility](../methods/single-wavelength.md).

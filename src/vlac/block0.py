@@ -5,6 +5,10 @@ native MODE core. Trial or synthetic runs can never issue production settings.
 """
 from __future__ import annotations
 
+from .spectral import is_single, spectral_identity
+
+from .spectral import design_wavelengths, verification_wavelengths
+
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 import csv
@@ -82,8 +86,10 @@ def input_identity(config):
                            'reuse_mode_project', 'batch_mode_data', 'raw_cache_memory_entries'}}
     limits = {k: v for k, v in raw['convergence'].items()
               if k not in {'max_solves', 'max_seconds', 'timing_repeats'}}
+    if is_single(config):
+        limits['spectral'] = spectral_identity(config)
     return digest({'method': METHOD, 'geometry': raw['geometry'], 'materials': materials,
-                   'wavelength_bounds_m': [config.device.wavelength_min_m, config.device.wavelength_max_m],
+                   'wavelength_bounds_m': design_wavelengths(config).tolist(),
                    'length_m': config.device.length_m, 'solver': solver, 'accuracy': limits,
                    'endpoint_assumptions': {'state_independent_lower': config.endpoint_search.pso_lower_mode_state_independent,
                                             'method': config.endpoint_search.method,
@@ -180,7 +186,7 @@ def test_cases(config, *, trial=False):
     """Deterministic corners, interiors and two liquid states; no surrogate data."""
     g, d = config.geometry, config.device
     widths = [g.w1_min_m, (g.w1_min_m+g.w1_max_m)/2, g.w1_max_m]
-    wavelengths = [d.wavelength_min_m, (d.wavelength_min_m+d.wavelength_max_m)/2, d.wavelength_max_m]
+    wavelengths = verification_wavelengths(config).tolist()
     offsets = sorted(set([*g.d_c2c_bounds_m, float(np.clip(0., *g.d_c2c_bounds_m))]))
     ribs = sorted(set(g.h_rib_bounds_m))
     gaps = sorted(set(g.h_gap_bounds_m))
@@ -188,7 +194,7 @@ def test_cases(config, *, trial=False):
         return dict(w1_m=width, d_c2c_m=offset, wavelength_m=wavelength,
                     h_rib_m=rib, h_gap_m=gap, state=state)
     if trial:
-        center = [case(widths[1], offsets[len(offsets)//2], wavelengths[1], ribs[0], gaps[0], state)
+        center = [case(widths[1], offsets[len(offsets)//2], wavelengths[len(wavelengths)//2], ribs[0], gaps[0], state)
                   for state in ('cross', 'bar')]
         return {kind: center for kind in KINDS}
     result = {}
@@ -802,14 +808,14 @@ def verify_design(config, output, endpoint, solution=None, *, bar=None, evaluato
     if solution is None:
         widths = [endpoint.w1_input_m, endpoint.w1_output_m]
         offsets = [config.geometry.d_c2c_input_m, config.geometry.d_c2c_output_m]
-        wavelengths = [config.device.wavelength_min_m, config.device.wavelength_max_m]
+        wavelengths = design_wavelengths(config).tolist()
         points = list(zip(widths, offsets))
     else:
         z = np.unique(np.r_[solution.z_m, (solution.z_m[:-1]+solution.z_m[1:])/2])
         wp, dp = solution_profiles(config, solution)
         points = list(zip(wp(z), dp(z)))
-        wavelengths = ([config.device.wavelength_min_m,config.device.wavelength_max_m] if endpoint_wavelengths_only else
-                       np.unique(np.r_[solution.wavelengths_m, (config.device.wavelength_min_m+config.device.wavelength_max_m)/2]))
+        wavelengths = (design_wavelengths(config).tolist() if endpoint_wavelengths_only else
+                       np.unique(np.r_[solution.wavelengths_m, verification_wavelengths(config)]))
     evaluator = evaluator_factory(config)
     run = None
     try:

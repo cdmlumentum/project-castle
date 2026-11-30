@@ -3,6 +3,8 @@
 Capacity is an upper-envelope construction bound, not a broadband target-fit
 certificate. One offset is shared across wavelengths at each geometry anchor.
 """
+
+from .spectral import design_wavelengths, require_design_grid
 import numpy as np
 from .geometry import blackman_theta
 
@@ -11,7 +13,7 @@ def capacity_path(rows, offsets, z, config):
     from .sweep_anchored import monotone_path
     rows = np.asarray(rows, complex)
     offsets, z = np.asarray(offsets), np.asarray(z)
-    if (rows.ndim != 3 or rows.shape[0] != len(z) or rows.shape[1] != 2 or rows.shape[2] != len(offsets)
+    if (rows.ndim != 3 or rows.shape[0] != len(z) or rows.shape[1] != len(design_wavelengths(config)) or rows.shape[2] != len(offsets)
             or len(z) < 3 or np.any(np.diff(z) <= 0) or not np.all(np.isfinite(z))
             or not np.all(np.isfinite(offsets)) or len(offsets)<1
             or not (np.all(np.diff(offsets)>0) or np.all(np.diff(offsets)<0))
@@ -54,6 +56,7 @@ def measure(config, widths, z, offsets, wavelengths, get_row, *, note=lambda tex
     get_row caches complete tracked rows; adding offsets reuses raw FDE caches,
     while replaying mode/complex-branch tracking on the new ordered row.
     """
+    require_design_grid(wavelengths,config)
     widths, z, offsets = np.asarray(widths), np.asarray(z), np.asarray(offsets)
     middle = int(np.argmin(abs(z-config.device.length_m/2)))
     if not np.isclose(z[middle], config.device.length_m/2, rtol=0, atol=1e-15):
@@ -110,7 +113,7 @@ def measure(config, widths, z, offsets, wavelengths, get_row, *, note=lambda tex
         midpoint_kappa_real_at_common_peak_rad_per_m=midpoint[:, peak].real.tolist(),
         midpoint_kappa_imag_at_common_peak_rad_per_m=midpoint[:, peak].imag.tolist(),
         wavelengths_m=np.asarray(wavelengths).tolist(),
-        scope='Direct sampled positive-real coupling envelope on a monotone endpoint-connected path at band edges; not exact broadband target reachability, a global maximum, transverse convergence or physical validation.',
+        scope='Direct sampled positive-real coupling envelope on a monotone endpoint-connected path at configured design wavelengths; not exact target reachability, a global maximum, transverse convergence or physical validation.',
         imaginary_eligibility={'atol_rad_per_m': config.convergence.coefficient_atol_rad_per_m,
                                'rtol': config.convergence.coefficient_rtol},
         selection_table={'anchor_z_m': z.tolist(), 'width_m': widths.tolist(), 'offset_m': offsets.tolist(),
@@ -120,6 +123,7 @@ def measure(config, widths, z, offsets, wavelengths, get_row, *, note=lambda tex
 
 
 def validate_evidence(report, config):
+    require_design_grid(report['wavelengths_m'],config)
     table = report['selection_table']
     z = np.asarray(table['anchor_z_m'])
     widths = np.asarray(table['width_m'])

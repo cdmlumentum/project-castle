@@ -5,6 +5,8 @@ Block 0 certificate or production configuration. All optical data come from MODE
 """
 from __future__ import annotations
 
+from .spectral import design_wavelengths
+
 from dataclasses import asdict, replace
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -92,7 +94,8 @@ def stress_cases(config, source=None):
     defaults = {'h_gap_m': g.h_gap_bounds_m[0], 'h_rib_m': g.h_rib_bounds_m[0]}
     if source is None:
         mid = (g.w1_min_m+g.w1_max_m)/2
-        wl, wh = d.wavelength_min_m, d.wavelength_max_m
+        waves = design_wavelengths(config)
+        wl, wh = waves[0], waves[-1]
         rows = [(g.w1_min_m, wh, 'cross'), (g.w1_max_m, wl, 'cross'),
                 (g.w1_min_m, wl, 'bar'), (g.w1_max_m, wh, 'bar')]
         raw = {'isolated': [dict(w1_m=w, d_c2c_m=zero, wavelength_m=wave, state=state)
@@ -108,7 +111,7 @@ def stress_cases(config, source=None):
     if not isinstance(raw, dict) or set(raw) != set(full.KINDS):
         raise ValueError('Cases must contain exactly isolated and coupled lists.')
     expected = {(state, wave) for state in ('cross', 'bar')
-                for wave in (d.wavelength_min_m, d.wavelength_max_m)}
+                for wave in design_wavelengths(config)}
     result = {}
     for kind in full.KINDS:
         if not isinstance(raw[kind], list) or len(raw[kind]) != 4:
@@ -130,7 +133,7 @@ def stress_cases(config, source=None):
                 raise ValueError('Isolated stress cases must use the centered offset.')
             result[kind].append(case)
         if {(case['state'], case['wavelength_m']) for case in result[kind]} != expected:
-            raise ValueError('Each family must cover both states at both band edges exactly once.')
+            raise ValueError('Each family must cover both states at all design wavelengths.')
     return result
 
 

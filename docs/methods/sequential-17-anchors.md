@@ -15,7 +15,7 @@ vertical gap, lower width, materials and transverse solver settings are fixed.
 ## Independent stages
 
 1. **Width.** Sweep isolated upper-guide width on the full production domain at
-   both band edges. Select an ordered 17-width path using only
+   the configured design wavelength(s). Select an ordered 17-width path using only
    `max(abs(Re(delta_beta)-delta_target)/D)`, with exact optimized endpoints.
    Direct isolated solves at the selected widths check optical-table interpolation.
    Refine the lookup table by `2*N-1`, within its explicit sample/refinement caps.
@@ -92,8 +92,8 @@ this method does not change repository tolerance defaults.
 
 ## Validation boundary
 
-Both configured band edges are retained; there is no implicit switch to a center
-wavelength. Numerical convergence requires the lookup checks, the post-offset
+The standard configs now select [single-wavelength design at 1310 nm](single-wavelength.md).
+Explicit historical band configs retain both band edges. Numerical convergence requires the lookup checks, the post-offset
 detuning check and fixed-geometry longitudinal interpolation checks to pass their
 existing tolerances. A broadband target can remain unreachable even with a
 converged numerical representation. Capacity shortfall/stability and extraction

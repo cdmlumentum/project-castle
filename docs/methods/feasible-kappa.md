@@ -1,5 +1,8 @@
 # Capacity-based Blackman coupling targets
 
+The default design now uses [one wavelength at 1310 nm](single-wavelength.md).
+The same capacity construction also supports explicit historical two-edge designs.
+
 `feasible_kappa_blackman_v1` is the explicit target policy in the standard
 `default.json`, `native.json` and `native_sweep.json` configs. Both
 `sequential_17_anchor_v1` (new default) and `sweep_anchored_v1` support it; the former
@@ -28,7 +31,7 @@ failure, not permission to construct a zero target or divide by a zero scale.
    the detuning width anchors with the fixed endpoints. Include z=L/2 explicitly,
    even if the requested initial z sample count is even.
 2. Before fitting offsets, evaluate the midpoint-width signed offset row first,
-   at both wavelength edges. Include the aligned position when permitted. Then
+   at the configured design wavelength(s). Include the aligned position when permitted. Then
    obtain the rows at the other selected widths. Reuse complete tracked rows and
    exact-key native raw packets; a universal width-independent offset row is not
    substituted.
