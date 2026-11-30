@@ -19,7 +19,7 @@ For certified transverse domains and meshes, see [Block 0 convergence](block0-co
 
 | Execution choice | Endpoint search | Profile optimization | FDE and coefficient processing |
 | --- | --- | --- | --- |
-| Default package (`config/default.json`, `config/native.json`, or no `--config`) | v23 adaptive search or configured Python alternative | Linear width then signed-offset sweeps; exact PCHIP anchors | Guarded native MODE tracking and raw FDE batches |
+| Default package (`config/default.json`, `config/native.json`, or no `--config`) | v23 adaptive search or configured Python alternative | Separate width then signed-offset sweeps; 17 frozen geometry anchors; at least 33 direct z check locations | Guarded native MODE tracking and raw FDE batches |
 | Explicit `config/python_joint.json` | Same v23 algorithms | Joint bounded Powell | Original Python adapter calling MODE |
 | Explicit `config/native_joint.json` | Same v23 algorithms | Joint bounded Powell | Native raw batches, selectors and extraction; Python traverses tracked grids |
 | Standalone MODE bundle | Explicit sampled-width pair search | Explicit bounded coordinate pattern search | Native LSF |
@@ -32,14 +32,16 @@ The initial local comparison took approximately 75 versus 94 seconds for the Pyt
 
 ## Run this checkout
 
-The default `block2` and `validate-block2` commands use `sweep_anchored_v1`:
-linear isolated-width sweeps, frozen width anchors, then signed-offset sweeps
-at each selected width. `config/default.json`, `config/native.json` and
-`config/native_sweep.json` select this method with guarded native FDE tracking.
-See [the sweep method](sweep-anchored.md) for its algorithm, budgets, runtime
-estimate and validation scope. `config/native_sequential.json` retains the
+The default `block2` and `validate-block2` commands use `sequential_17_anchor_v1`:
+independent detuning-only width selection, a frozen 17-knot width curve, then
+complex-coupling-only selection of 17 lateral offsets. Direct FDE checks include
+at least 33 z locations, with separate geometry and coefficient grids.
+`config/default.json`, `config/native.json` and `config/native_sequential_17.json`
+select it with guarded native tracking. See [the staged method](sequential-17-anchors.md).
+`config/native_sweep.json` retains [the adaptive-anchor sweep](sweep-anchored.md).
+`config/native_sequential.json` retains the
 [v0.26.4 sequential Powell method](../changes/v26_4.md). The standalone native
-bundle implements neither sequential method.
+bundle does not implement these package fitting methods.
 
 Block 2 exports `block2_geometry.json` (fixed dimensions and exact geometry
 anchors for the default method, spline controls for legacy methods), a dense

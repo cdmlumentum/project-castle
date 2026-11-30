@@ -1,8 +1,9 @@
 # Capacity-based Blackman coupling targets
 
 `feasible_kappa_blackman_v1` is the explicit target policy in the standard
-`default.json`, `native.json` and `native_sweep.json` configs. The profile
-construction method remains `sweep_anchored_v1`. Configs that omit the policy
+`default.json`, `native.json` and `native_sweep.json` configs. Both
+`sequential_17_anchor_v1` (new default) and `sweep_anchored_v1` support it; the former
+uses [17 mandatory frozen geometry knots](sequential-17-anchors.md). Configs that omit the policy
 retain `fixed_ratio_blackman_v1`, including historical handoffs. Use
 `config/native_sweep_fixed_ratio.json` to explicitly retain the old sweep target.
 

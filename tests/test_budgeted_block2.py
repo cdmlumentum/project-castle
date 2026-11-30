@@ -68,7 +68,7 @@ class BudgetedBlock2Tests(unittest.TestCase):
                 self.assertEqual(record['maximum_fde_solves'],expected)
                 self.assertEqual((datetime.fromisoformat(record['deadline_utc'])-datetime.fromisoformat(record['started_utc'])).total_seconds(),28800)
                 self.assertEqual(config['solver']['isolated_reference'],'retained_slabs_v1')
-                self.assertEqual(config['optimizer']['method'],'sweep_anchored_v1')
+                self.assertEqual(config['optimizer']['method'],raw['optimizer']['method'])
                 for key in ('geometry','device'):
                     self.assertEqual(config[key],raw[key])
                 for key in ('mesh_cells_x','mesh_cells_y','tracking_method','endpoint_domain_policy'):

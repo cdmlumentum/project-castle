@@ -53,6 +53,15 @@ Use a short, stable ID such as `REF-001`. In **Relevance to workflow**, name the
   explicitly named project alternative, not a method or performance guarantee
   attributed to those papers. It preserves existing transverse-convergence limits.
 
+## Mandatory 17-anchor stages (2026-11-30)
+
+- REF-002/004 motivate the separate width/detuning then offset/coupling procedure.
+  The user requested 17 fixed geometry knots, independent objectives, frozen
+  widths and cubic interpolation. [sequential_17_anchor_v1](../methods/sequential-17-anchors.md)
+  implements this as a named project alternative with PCHIP (REF-015), independent
+  coefficient sampling and mandatory direct midpoint checks. This is not a claim
+  of convergence, exact broadband reachability or physical adiabatic performance.
+
 ## Consistent slab reference (v0.27.1, 2026-11-27)
 
 - REF-016: local MODE background diagnostic, 56 fresh solves, November 27, 2026:

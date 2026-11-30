@@ -31,5 +31,6 @@ def export_profiles(output, config, endpoint, solution, bar=None):
         'grid_history':solution.grid_convergence_history,'optimizer_history':solution.optimizer_history,
         'endpoint_search_converged':endpoint.converged,
         'target_spec':solution.target_spec,
+        'stage_results':(solution.sweep_report or {}).get('stages'),
         'objective_definition':'max(abs(Re(delta)-target)/D, abs(kappa-target)/K) across z and wavelength; K is the saved target amplitude'})
     return diagnostics

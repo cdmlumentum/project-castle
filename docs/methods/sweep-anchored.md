@@ -1,7 +1,8 @@
 # Sequential linear sweeps and Blackman anchors (v0.27.0)
 
-`sweep_anchored_v1` is the default in `config/default.json` and `config/native.json`.
-`config/native_sweep.json` selects it explicitly. It replaces whole-profile Powell
+`sweep_anchored_v1` is retained in `config/native_sweep.json`. The standard configs
+now use the [separate mandatory 17-anchor stages](sequential-17-anchors.md).
+This historical method replaces whole-profile Powell
 optimization with two sequential families of one-dimensional optical sweeps. The
 geometry representation is `pchip_anchors_v1`: an interpolant through selected
 geometry values at specified z positions. These values are not B-spline controls.

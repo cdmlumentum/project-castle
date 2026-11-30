@@ -14,6 +14,10 @@ import warnings
 from pathlib import Path
 from typing import Any
 
+SEQUENTIAL_ANCHORS = 'sequential_17_anchor_v1'
+GEOMETRY_ANCHORS = 17
+SWEEP_METHODS = frozenset({'sweep_anchored_v1', SEQUENTIAL_ANCHORS})
+
 
 @dataclass
 class DeviceConfig:
@@ -329,20 +333,23 @@ class WorkflowConfig:
             raise ValueError('requested_kappa_over_delta must be finite and positive.')
         if o.target_policy == 'fixed_ratio_blackman_v1' and o.requested_kappa_over_delta != .5:
             raise ValueError('Historical fixed-ratio targets require requested_kappa_over_delta=0.5.')
-        if o.target_policy == 'feasible_kappa_blackman_v1' and o.method != 'sweep_anchored_v1':
-            raise ValueError('feasible_kappa_blackman_v1 requires sweep_anchored_v1.')
+        if o.target_policy == 'feasible_kappa_blackman_v1' and o.method not in SWEEP_METHODS:
+            raise ValueError('feasible_kappa_blackman_v1 requires sweep_anchored_v1 or sequential_17_anchor_v1.')
         if isinstance(o.capacity_max_refinements,bool) or not isinstance(o.capacity_max_refinements,int) or not 0 <= o.capacity_max_refinements <= 5:
             raise ValueError('capacity_max_refinements must be an integer from 0 to 5.')
-        if o.method not in {'bounded_powell','monotone_powell','sequential_width_offset_v1','sweep_anchored_v1'}:
-            raise ValueError('optimizer.method must be bounded_powell, monotone_powell, sequential_width_offset_v1 or sweep_anchored_v1.')
-        if o.method in {'sequential_width_offset_v1','sweep_anchored_v1'}:
+        if o.method not in {'bounded_powell','monotone_powell','sequential_width_offset_v1', *SWEEP_METHODS}:
+            raise ValueError('Unknown optimizer.method: '+str(o.method))
+        if o.method in {'sequential_width_offset_v1', *SWEEP_METHODS}:
             if s.tracking_method != 'guarded_translation_v1' or s.engine != 'native':
                 raise ValueError('Sequential/sweep fitting requires guarded native mode tracking.')
             if o.method == 'sequential_width_offset_v1' and o.max_function_evaluations_per_grid < 2:
                 raise ValueError('Sequential fitting needs at least two evaluations per grid, one for each stage.')
             if not g.d_c2c_bounds_m[0] <= 0 <= g.d_c2c_bounds_m[1]:
                 raise ValueError('Sequential isolated width fitting requires x=0 inside the offset bounds.')
-        if o.method == 'sweep_anchored_v1':
+        if o.method == SEQUENTIAL_ANCHORS:
+            if d.z_samples_initial != GEOMETRY_ANCHORS or d.z_samples_max < 2*GEOMETRY_ANCHORS-1:
+                raise ValueError('sequential_17_anchor_v1 requires z_samples_initial=17 and z_samples_max>=33.')
+        if o.method in SWEEP_METHODS:
             if o.target_policy == 'feasible_kappa_blackman_v1':
                 import numpy as np
                 initial_z = np.unique(np.r_[np.linspace(0,d.length_m,d.z_samples_initial),d.length_m/2])

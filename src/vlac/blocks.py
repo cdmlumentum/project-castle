@@ -12,6 +12,7 @@ from .block_io import (load_block, source_record, validate_endpoint, validate_gr
 from .block_exports import export_profiles
 from .export import export_run
 from .materials import build_material_bank
+from .config import SWEEP_METHODS, SEQUENTIAL_ANCHORS
 from .optimize import optimize_profiles, _axis_validation_errors, _grid_refine
 from .profiles import evaluate_design_profiles
 from .propagate import propagate_state
@@ -92,6 +93,8 @@ def profile_report(solution,endpoint,config):
     constraints = validate_endpoint(endpoint,config)
     edges_only = len(solution.wavelengths_m)==2
     sequential = config.optimizer.method == 'sequential_width_offset_v1'
+    staged = config.optimizer.method == SEQUENTIAL_ANCHORS
+    stages = (solution.sweep_report or {}).get('stages') if staged else None
     return {'block':2,'status':'passed' if passed else 'review','execution_completed':True,'usable':True,
             'optimization_converged':optimization,'grid_converged':bool(solution.grid_converged),
             'coefficient_quality':quality,'objective_achieved':solution.objective,
@@ -104,14 +107,20 @@ def profile_report(solution,endpoint,config):
             'adiabatic_diagnostic':adiabatic_summary(solution.cross_coefficients,solution.z_m),
             'optimizer_method':config.optimizer.method,
             'profile_kind':solution.profile_kind,
-            'sweep_stages':solution.optimizer_history if config.optimizer.method=='sweep_anchored_v1' else None,
+            'sweep_stages':solution.optimizer_history if config.optimizer.method in SWEEP_METHODS else None,
+            'stage_results':stages,
+            'geometry_anchor_count':len(solution.anchor_z_m) if solution.anchor_z_m is not None else None,
+            'direct_coefficient_z_locations':len(solution.z_m),
+            'objective_components':stages['validation']['objectives'] if staged else None,
+            'combined_objective_used_for_selection':False if staged else None,
             'sequential_stages':([{'width':h['width_stage'],
                 'offset_objective':h['offset_objective'],'offset_success':h['offset_success'],
                 'width_frozen_during_offset_fit':h['width_frozen_during_offset_fit']}
                 for h in solution.optimizer_history] if sequential else None),
             'exploratory_only':config.solver.endpoint_domain_policy=='warn_exploratory',
             'endpoint_domain_policy':config.solver.endpoint_domain_policy,
-            'scope':('linear optical sweeps, finite candidate minimax paths and direct anchor/z checks at the band edges' if config.optimizer.method=='sweep_anchored_v1' else
+            'scope':('separate width and complex-coupling sweeps on 17 fixed geometry anchors; direct coefficients include independent midpoint checks at both band edges' if staged else
+                     'linear optical sweeps, finite candidate minimax paths and direct anchor/z checks at the band edges' if config.optimizer.method=='sweep_anchored_v1' else
                      'sequential isolated-width and coupled-offset fits with z midpoint checks at the band edges' if sequential else
                      'cross-state profile optimization and z coefficient interpolation checks at the band edges'
                      if edges_only else 'cross-state profile optimization on the saved wavelength grid'),

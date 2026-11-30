@@ -4,8 +4,8 @@
     "wavelength_min_m": 1.26e-06,
     "wavelength_max_m": 1.34e-06,
     "wavelength_samples_initial": 5,
-    "z_samples_initial": 5,
-    "z_samples_max": 33,
+    "z_samples_initial": 17,
+    "z_samples_max": 129,
     "wavelength_samples_max": 33,
     "grid_convergence_rtol": 0.01
   },
@@ -98,12 +98,12 @@
     "isolated_reference": "retained_slabs_v1"
   },
   "optimizer": {
-    "method": "sweep_anchored_v1",
+    "method": "sequential_17_anchor_v1",
     "sweep_width_samples": 17,
     "sweep_offset_samples": 17,
     "sweep_samples_max": 65,
     "sweep_interpolation_subdivisions": 8,
-    "control_points": 6,
+    "control_points": 17,
     "max_function_evaluations_per_grid": 120,
     "max_grid_refinements": 2,
     "minimum_control_step_fraction": 0.005,

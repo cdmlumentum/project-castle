@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .config import config_from_dict
+from .config import config_from_dict, SWEEP_METHODS, SEQUENTIAL_ANCHORS
 from .endpoint import EndpointSearchResult
 from .endpoint_constraints import require_endpoint_constraints
 from .modes import Coefficients
@@ -209,7 +209,7 @@ def validate_solution(solution, endpoint, config):
     anchored = solution.profile_kind == 'pchip_anchors_v1'
     if solution.profile_kind not in {'pchip_anchors_v1', 'clamped_cubic_v1'}:
         raise ValueError('Unsupported profile representation.')
-    if anchored != (solution.anchor_z_m is not None) or anchored != (config.optimizer.method == 'sweep_anchored_v1'):
+    if anchored != (solution.anchor_z_m is not None) or anchored != (config.optimizer.method in SWEEP_METHODS):
         raise ValueError('Profile representation does not match its method/anchor coordinates.')
     from .geometry import solution_profiles
     width_profile, offset_profile = solution_profiles(config, solution)
@@ -224,7 +224,7 @@ def validate_solution(solution, endpoint, config):
         if values.ndim!=1 or len(values)<(3 if anchored else 4) or not np.all(np.isfinite(values)) or np.any(values<bounds[0]-1e-15) or np.any(values>bounds[1]+1e-15):
             raise ValueError('Saved profile controls are invalid or outside bounds.')
         if not np.allclose(values[[0,-1]],ends,rtol=0,atol=1e-15): raise ValueError('Saved profile endpoint controls changed.')
-        if config.optimizer.method in {'monotone_powell','sequential_width_offset_v1','sweep_anchored_v1'}:
+        if config.optimizer.method in {'monotone_powell','sequential_width_offset_v1', *SWEEP_METHODS}:
             from .monotone import is_monotone
             if not is_monotone(values):
                 raise ValueError('Saved profile violates monotone control ordering.')
@@ -254,6 +254,9 @@ def validate_solution(solution, endpoint, config):
         raise ValueError('Saved objective does not match its coefficient grid.')
     if _check_fabrication_constraints(config,width_profile,offset_profile):
         raise ValueError('Saved profiles violate the current slope/curvature constraints.')
+    if config.optimizer.method == SEQUENTIAL_ANCHORS:
+        from .sequential_anchors import validate_stages
+        validate_stages(solution,endpoint,config)
     quality = validate_grid(solution.cross_coefficients,solution,config)
     if config.solver.tracking_method == 'guarded_translation_v1':
         from .tracking import endpoint_consistency

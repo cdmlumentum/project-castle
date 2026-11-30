@@ -43,7 +43,7 @@ class SlabReferenceTests(unittest.TestCase):
             config = load_config(ROOT/f'config/{name}.json')
             self.assertEqual(config.solver.isolated_reference, 'retained_slabs_v1')
             self.assertFalse(config.endpoint_search.pso_lower_mode_state_independent)
-            self.assertEqual(config.optimizer.method, 'sweep_anchored_v1')
+            self.assertEqual(config.optimizer.method, 'sweep_anchored_v1' if name=='native_sweep' else 'sequential_17_anchor_v1')
 
     def test_unsafe_cross_state_reuse_and_unknown_reference_rejected(self):
         bad = replace(self.config, endpoint_search=replace(self.config.endpoint_search,

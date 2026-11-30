@@ -123,8 +123,9 @@ class SweepTests(unittest.TestCase):
             self.assertEqual(loaded.profile_kind,'clamped_cubic_v1')
             self.assertIsNone(loaded.anchor_z_m)
     def test_default_and_explicit_config_select_sweep(self):
-        for name in ('default.json','native.json','native_sweep.json'):
-            self.assertEqual(load_config(ROOT/'config'/name).optimizer.method,'sweep_anchored_v1')
+        for name in ('default.json','native.json'):
+            self.assertEqual(load_config(ROOT/'config'/name).optimizer.method,'sequential_17_anchor_v1')
+        self.assertEqual(load_config(ROOT/'config/native_sweep.json').optimizer.method,'sweep_anchored_v1')
     def test_offset_cap_includes_extra_aligned_sample(self):
         self.config.optimizer.sweep_width_samples=3
         self.config.optimizer.sweep_offset_samples=4

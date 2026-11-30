@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import sys
 
-from .config import load_config
+from .config import load_config, SWEEP_METHODS, SEQUENTIAL_ANCHORS
 from .endpoint import search_endpoints
 from .endpoint_constraints import CROSS_STATE_SIGN_REQUIREMENT, require_cross_state_signs, require_endpoint_constraints
 from .export import export_run
@@ -514,13 +514,13 @@ def _main(argv: list[str] | None = None) -> int:
                 stage.add_argument("--max-evaluations",type=int,default=None,help="Powell only: override per-grid optimizer evaluation budget.")
                 for axis in ('width','offset'):
                     stage.add_argument('--sweep-'+axis+'-samples',type=int,default=None,
-                                       help='Initial linear sweep sample count for sweep_anchored_v1.')
+                                       help='Initial optical lookup sweep samples; separate from geometry anchor count.')
                 stage.add_argument('--sweep-samples-max',type=int,default=None,help='Maximum samples per sweep axis.')
                 stage.add_argument('--target-policy',choices=('fixed_ratio_blackman_v1','feasible_kappa_blackman_v1'),default=None,
                                    help='Blackman coupling amplitude policy; capacity-based targets retain fixed endpoint detuning.')
                 stage.add_argument('--requested-kappa-over-delta',type=float,default=None,help='Requested coupling/detuning amplitude ratio (normally 0.5).')
                 stage.add_argument('--capacity-max-refinements',type=int,default=None,help='Maximum direct offset peak refinement rounds before freezing the target amplitude.')
-                stage.add_argument("--max-refinements",type=int,default=None,help="Override profile grid refinement budget.")
+                stage.add_argument("--max-refinements",type=int,default=None,help="Refinement rounds; the 17-anchor method applies this separately to each lookup stage and coefficient sampling.")
             if number==4:
                 stage.add_argument("--rk4-steps-initial",type=int,default=None)
                 stage.add_argument("--rk4-steps-max",type=int,default=None)
@@ -650,11 +650,11 @@ def _main(argv: list[str] | None = None) -> int:
             config = _apply_runtime_overrides(load_config(args.config),api_path=args.api_path,hide_gui=args.hide_gui,platform=args.platform,block0_dir=args.block0_dir)
             config = _execution_overrides(config, _execution_args(args), args.characterize)
             if number==2:
-                if config.optimizer.method == 'sweep_anchored_v1' and args.max_evaluations is not None:
+                if config.optimizer.method in SWEEP_METHODS and args.max_evaluations is not None:
                     raise ValueError('Sweep fitting uses --sweep-width-samples/--sweep-offset-samples and solve/time budgets, not --max-evaluations.')
                 sweep_overrides = {name:getattr(args,name) for name in ('sweep_width_samples','sweep_offset_samples','sweep_samples_max') if getattr(args,name) is not None}
-                if sweep_overrides and config.optimizer.method != 'sweep_anchored_v1':
-                    raise ValueError('Sweep sample overrides require sweep_anchored_v1.')
+                if sweep_overrides and config.optimizer.method not in SWEEP_METHODS:
+                    raise ValueError('Sweep sample overrides require a named sweep method.')
                 updates = {key:value for key,value in (("max_function_evaluations_per_grid",args.max_evaluations),
                                                       ("complete_within_seconds",args.complete_within_seconds),
                                                       ("max_grid_refinements",args.max_refinements),
@@ -670,6 +670,10 @@ def _main(argv: list[str] | None = None) -> int:
             config.validate()
             output = output or config.project_root/"outputs"/(args.command.replace("validate-","")+"_validation" if args.block_validation else args.command)
             progress = ProgressReporter("vlac "+args.command,output,context={"config_path":str(Path(args.config).resolve()),"block":number})
+            if number == 2 and config.optimizer.method == SEQUENTIAL_ANCHORS:
+                from .sequential_anchors import initial_workload
+                progress.checkpoint('required_17_anchor_work',initial_workload(config))
+                progress.note('Required work: 17 fixed geometry anchors and at least 33 direct z check locations at both band edges; hard-budget exhaustion is incomplete.',force=True)
             source = getattr(args,{2:"endpoint_dir",3:"profile_dir",4:"bar_dir"}[number])
             artifact = blocks.run_single_block(number,config,output,source,backend_factory=_backend,progress=progress,
                                                 validation_only=args.block_validation)

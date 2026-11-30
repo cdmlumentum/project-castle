@@ -9,7 +9,7 @@ from collections import OrderedDict
 import time
 from .profile_planning import ProfilePlanner, FinalizeProfile
 
-from .config import WorkflowConfig
+from .config import WorkflowConfig, SEQUENTIAL_ANCHORS
 from .endpoint import EndpointSearchResult
 from .geometry import ClampedCubicProfile
 from .materials import MaterialBank
@@ -76,6 +76,9 @@ def _axis_validation_errors(base, checked, coordinates, refined, axis, delta_sca
 
 def optimize_profiles(backend, config: WorkflowConfig, bank: MaterialBank, endpoint: EndpointSearchResult, *, progress=None, checkpoint_dir=None):
     """Named profile construction methods with fresh coefficient midpoint checks."""
+    if config.optimizer.method == SEQUENTIAL_ANCHORS:
+        from .sequential_anchors import optimize_sequential_anchors
+        return optimize_sequential_anchors(backend,config,bank,endpoint,progress=progress,checkpoint_dir=checkpoint_dir)
     if config.optimizer.method == 'sweep_anchored_v1':
         from .sweep_anchored import optimize_sweep
         return optimize_sweep(backend,config,bank,endpoint,progress=progress,checkpoint_dir=checkpoint_dir)
