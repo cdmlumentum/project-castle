@@ -1,5 +1,21 @@
 # Simulation source register
 
+## Adaptive permitted-offset lookup (2026-12-01)
+
+- REF-002 equations (5)-(7) and REF-004 remain the optical extraction/device
+  sources. Adaptive complex-secant lookup, sparse direct capacity tables and
+  pruning forbidden offsets are explicitly named project algorithms, not claims
+  attributed to those papers. See [method and evidence](../methods/adaptive-kappa.md).
+- [Ansys mode tracking guidance](https://optics.ansys.com/hc/en-us/articles/1500006158142-How-to-track-a-specific-mode-profile-for-variable-structure-dimensions)
+  supports sufficiently small-step overlap tracking. Recovery remains bounded
+  and inside each permitted interval; no tracking or optical tolerance is relaxed.
+- Local saved-packet comparison
+  diagnostics/adaptive_kappa_implementation_20261201/upper_translation_cached_audit.json:
+  84 existing licensed comparisons, zero new solves; 68/72 nonzero offsets fail
+  the existing complex-kappa tolerance after centered upper-mode reuse.
+  Translation of isolated eigenvalues is therefore not enabled. This is a
+  numerical discrepancy check, not convergence or physical validation.
+
 ## Positive-root and signed-offset policies (2026-12-01)
 
 - User-directed `principal_positive_root_v1` and `midpoint_signed_offset_v1` are

@@ -258,6 +258,7 @@ class SequentialTests(unittest.TestCase):
             cfg = load_config(out/'pilot_config.json')
             plan = json.loads((out/'pilot_plan.json').read_text())
             self.assertEqual(cfg.optimizer.method,'sequential_width_offset_v1')
+            self.assertEqual(cfg.optimizer.coupling_sampling,'full_offset_rows_v1')
             self.assertTrue(plan['optical_settings_preserved'])
             self.assertEqual(cfg.optimizer.max_function_evaluations_per_grid,6)
             self.assertEqual(cfg.execution.max_solves,120)

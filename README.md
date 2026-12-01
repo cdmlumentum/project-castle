@@ -1,5 +1,13 @@
 # Vertical liquid-controlled adiabatic coupler workflow
 
+Version 0.31.0 standard configs use [adaptive permitted-offset coupling
+lookup](docs/methods/adaptive-kappa.md). It starts with 73 coupling lookup slots
+per wavelength instead of 289, refines near sampled peaks and target brackets,
+and preserves the 17 geometry anchors and 33+ direct longitudinal checks.
+Forbidden offsets are omitted from coupling sweeps and tracking bridges.
+Historical full rows remain reproducible. Direct isolated upper solves remain
+enabled because translating their eigenvalues failed saved-data checks.
+
 The standard workflow now optimizes **one wavelength, 1310 nm**, using the named
 `single_wavelength_v1` policy across Blocks 0--4. Use `--wavelength-nm` to choose
 another wavelength. Historical band-edge configs remain explicit alternatives.

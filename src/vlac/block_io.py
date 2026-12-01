@@ -73,6 +73,12 @@ def physics_signature(config, block):
     if config.solver.calibration is not None:
         signature['block0_certificate_id'] = config.solver.calibration['certificate_id']
     if block>=2:
+        if config.optimizer.coupling_sampling != 'full_offset_rows_v1':
+            signature['coupling_sampling'] = {
+                'policy': config.optimizer.coupling_sampling,
+                'initial_samples': config.optimizer.adaptive_offset_initial_samples,
+                'row_sample_cap': config.optimizer.sweep_samples_max,
+                'candidate_subdivisions': config.optimizer.sweep_interpolation_subdivisions}
         if config.solver.coupling_branch_policy != 'continued_complex_v1' or config.optimizer.offset_policy != 'unrestricted_v1':
             signature['numerical_policies'] = {'coupling_branch':config.solver.coupling_branch_policy,
                                               'offset':config.optimizer.offset_policy}

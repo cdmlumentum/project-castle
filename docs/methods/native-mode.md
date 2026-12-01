@@ -1,5 +1,11 @@
 # Native MODE development and execution
 
+Version 0.31.0 standard configs use [adaptive permitted-offset coupling
+lookup](adaptive-kappa.md), retaining the 17 frozen geometry anchors and 33+
+direct longitudinal checks. Historical full rows remain explicit and omitted-field
+defaults. Direct isolated upper solves remain necessary: cached-data checks
+rejected translating their propagation constants across offsets.
+
 The default wavelength policy is now [single_wavelength_v1 at 1310 nm](single-wavelength.md).
 Historical explicit band configs retain their two-edge behavior.
 

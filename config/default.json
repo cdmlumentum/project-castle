@@ -116,7 +116,9 @@
     "target_policy": "feasible_kappa_blackman_v1",
     "requested_kappa_over_delta": 0.5,
     "capacity_max_refinements": 2,
-    "offset_policy": "midpoint_signed_offset_v1"
+    "offset_policy": "midpoint_signed_offset_v1",
+    "coupling_sampling": "adaptive_permitted_offsets_v1",
+    "adaptive_offset_initial_samples": 5
   },
   "endpoint_search": {
     "method": "adaptive_1d",

@@ -523,12 +523,18 @@ def _main(argv: list[str] | None = None) -> int:
                 stage.add_argument("--max-evaluations",type=int,default=None,help="Powell only: override per-grid optimizer evaluation budget.")
                 for axis in ('width','offset'):
                     stage.add_argument('--sweep-'+axis+'-samples',type=int,default=None,
-                                       help='Initial optical lookup sweep samples; separate from geometry anchor count.')
-                stage.add_argument('--sweep-samples-max',type=int,default=None,help='Maximum samples per sweep axis.')
+                        help=('Initial isolated width lookup samples; separate from geometry anchor count.' if axis == 'width' else
+                              'Initial historical full-row offset samples; adaptive lookup uses --adaptive-offset-initial-samples.'))
+                stage.add_argument('--sweep-samples-max',type=int,default=None,
+                                   help='Width lookup cap and offset cap (per row for adaptive lookup).')
                 stage.add_argument('--target-policy',choices=('fixed_ratio_blackman_v1','feasible_kappa_blackman_v1'),default=None,
                                    help='Blackman coupling amplitude policy; capacity-based targets retain fixed endpoint detuning.')
                 stage.add_argument('--requested-kappa-over-delta',type=float,default=None,help='Requested coupling/detuning amplitude ratio (normally 0.5).')
                 stage.add_argument('--capacity-max-refinements',type=int,default=None,help='Maximum direct offset peak refinement rounds before freezing the target amplitude.')
+                stage.add_argument('--coupling-sampling', choices=('full_offset_rows_v1','adaptive_permitted_offsets_v1'),
+                                   default=None, help='Full historical rows or adaptive permitted-offset lookup on the frozen 17 widths.')
+                stage.add_argument('--adaptive-offset-initial-samples', type=int, default=None,
+                                   help='Initial direct points per permitted interior half-interval; endpoints and midpoint stay fixed.')
                 stage.add_argument("--max-refinements",type=int,default=None,help="Refinement rounds; the 17-anchor method applies this separately to each lookup stage and coefficient sampling.")
             if number==4:
                 stage.add_argument("--rk4-steps-initial",type=int,default=None)
@@ -678,6 +684,8 @@ def _main(argv: list[str] | None = None) -> int:
                                                       ("target_policy",args.target_policy),
                                                       ("requested_kappa_over_delta",args.requested_kappa_over_delta),
                                                       ("capacity_max_refinements",args.capacity_max_refinements)) if value is not None}
+                updates.update({key:getattr(args,key) for key in (
+                    'coupling_sampling','adaptive_offset_initial_samples') if getattr(args,key) is not None})
                 updates.update(sweep_overrides)
                 config = replace(config,optimizer=replace(config.optimizer,**updates))
             if number==4:

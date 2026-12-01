@@ -130,6 +130,15 @@ def measure(config, widths, z, offsets, wavelengths, get_row, *, note=lambda tex
 
 
 def validate_evidence(report, config):
+    from .config import ADAPTIVE_OFFSETS
+    if config.optimizer.coupling_sampling == ADAPTIVE_OFFSETS:
+        from .adaptive_coupling import validate_direct_table
+        if report.get('sampling_policy') != ADAPTIVE_OFFSETS:
+            raise ValueError('Capacity evidence requires its original adaptive sampling policy.')
+        table = report['selection_table']
+        validate_direct_table(table, config, table['width_m'], table['anchor_z_m'])
+    elif report.get('sampling_policy') is not None:
+        raise ValueError('Adaptive capacity evidence cannot be relabeled as a full sweep.')
     if (report.get('coupling_branch_policy', 'continued_complex_v1') != config.solver.coupling_branch_policy
             or report.get('offset_policy', 'unrestricted_v1') != config.optimizer.offset_policy):
         raise ValueError('Saved capacity numerical policies disagree with the configuration.')

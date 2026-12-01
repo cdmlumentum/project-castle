@@ -104,7 +104,7 @@ def native_block_smoke(backend, output=None):
         fixture_config = replace(backend.config,
             solver=replace(backend.config.solver,isolated_reference='removed_guide_v23',tracking_method='legacy',calibration=None),
             optimizer=replace(backend.config.optimizer,method='bounded_powell',target_policy='fixed_ratio_blackman_v1',
-                              offset_policy='unrestricted_v1'),
+                              offset_policy='unrestricted_v1',coupling_sampling='full_offset_rows_v1'),
             endpoint_search=replace(backend.config.endpoint_search,pso_lower_mode_state_independent=True))
         bundle = prepare_bundle(fixture_config, folder, width_samples=3)
         session.eval("matlabload(" + json.dumps((bundle/"native_config.mat").as_posix()) + ");")

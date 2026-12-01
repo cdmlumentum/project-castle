@@ -1,5 +1,11 @@
 # Separate detuning and coupling stages on 17 geometry anchors (v0.28.0)
 
+Version 0.31.0 standard configs explicitly select
+[adaptive_permitted_offsets_v1](adaptive-kappa.md) for the offset lookup.
+The full-row construction described below remains reproducible as
+optimizer.coupling_sampling=full_offset_rows_v1 and is the omitted-field
+default for historical configurations. Both policies retain all 17/33 checks.
+
 `sequential_17_anchor_v1` is the default in `config/default.json` and
 `config/native.json`, and is explicit in `config/native_sequential_17.json`.
 `config/native_sweep.json` retains `sweep_anchored_v1` for historical comparisons.

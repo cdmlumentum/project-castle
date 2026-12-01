@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 SEQUENTIAL_ANCHORS = 'sequential_17_anchor_v1'
+ADAPTIVE_OFFSETS = 'adaptive_permitted_offsets_v1'
 GEOMETRY_ANCHORS = 17
 SWEEP_METHODS = frozenset({'sweep_anchored_v1', SEQUENTIAL_ANCHORS})
 
@@ -156,6 +157,8 @@ class OptimizerConfig:
     # explicitly opt into the independently named capacity-based target policy.
     target_policy: str = 'fixed_ratio_blackman_v1'
     offset_policy: str = 'unrestricted_v1'
+    coupling_sampling: str = 'full_offset_rows_v1'
+    adaptive_offset_initial_samples: int = 5
     requested_kappa_over_delta: float = .5
     capacity_max_refinements: int = 2
     complete_within_seconds: float | None = None
@@ -383,6 +386,16 @@ class WorkflowConfig:
         if o.method == SEQUENTIAL_ANCHORS:
             if d.z_samples_initial != GEOMETRY_ANCHORS or d.z_samples_max < 2*GEOMETRY_ANCHORS-1:
                 raise ValueError('sequential_17_anchor_v1 requires z_samples_initial=17 and z_samples_max>=33.')
+        if o.coupling_sampling not in {'full_offset_rows_v1', ADAPTIVE_OFFSETS}:
+            raise ValueError('Unknown optimizer.coupling_sampling.')
+        if o.coupling_sampling == ADAPTIVE_OFFSETS and (isinstance(o.adaptive_offset_initial_samples, bool)
+                or not isinstance(o.adaptive_offset_initial_samples, int)
+                or isinstance(o.sweep_samples_max, bool) or not isinstance(o.sweep_samples_max, int)
+                or not 3 <= o.adaptive_offset_initial_samples <= o.sweep_samples_max):
+            raise ValueError('adaptive_offset_initial_samples must be an integer from 3 to sweep_samples_max.')
+        if o.coupling_sampling == ADAPTIVE_OFFSETS and (
+                o.method != SEQUENTIAL_ANCHORS or o.offset_policy != 'midpoint_signed_offset_v1'):
+            raise ValueError('Adaptive permitted offsets require sequential_17_anchor_v1 and midpoint_signed_offset_v1.')
         if o.method in SWEEP_METHODS:
             if o.target_policy == 'feasible_kappa_blackman_v1':
                 import numpy as np
@@ -393,11 +406,13 @@ class WorkflowConfig:
                 value = getattr(o,name)
                 if isinstance(value,bool) or not isinstance(value,int) or not 3 <= value <= 257:
                     raise ValueError('Sweep sample counts must be integers between 3 and 257.')
-            if max(o.sweep_width_samples,o.sweep_offset_samples)>o.sweep_samples_max:
+            if (o.sweep_width_samples > o.sweep_samples_max or
+                    (o.coupling_sampling != ADAPTIVE_OFFSETS and o.sweep_offset_samples > o.sweep_samples_max)):
                 raise ValueError('Initial sweep count exceeds sweep_samples_max.')
             import numpy as np
             offsets = np.linspace(g.d_c2c_input_m,g.d_c2c_output_m,o.sweep_offset_samples)
-            if offsets.min() <= 0 <= offsets.max() and len(np.unique(np.r_[offsets,0.])) > o.sweep_samples_max:
+            if (o.coupling_sampling != ADAPTIVE_OFFSETS and offsets.min() <= 0 <= offsets.max()
+                    and len(np.unique(np.r_[offsets,0.])) > o.sweep_samples_max):
                 raise ValueError('Offset sweep including the aligned sample exceeds sweep_samples_max.')
             subdivisions = o.sweep_interpolation_subdivisions
             if isinstance(subdivisions,bool) or not isinstance(subdivisions,int) or not 1 <= subdivisions <= 32:

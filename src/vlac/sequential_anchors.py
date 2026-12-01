@@ -12,7 +12,7 @@ import numpy as np
 
 from .block_io import digest, endpoint_data
 from .checkpoints import Checkpoint
-from .config import SEQUENTIAL_ANCHORS, GEOMETRY_ANCHORS
+from .config import SEQUENTIAL_ANCHORS, GEOMETRY_ANCHORS, ADAPTIVE_OFFSETS
 from .coupling_capacity import measure, capacity_path
 from .geometry import AnchoredProfile
 from .optimize import _axis_validation_errors, _check_fabrication_constraints
@@ -42,7 +42,7 @@ def width_identity(z, widths):
 
 def initial_workload(config):
     """Pre-license work disclosure, not a solve-count or runtime guarantee."""
-    return {'method': SEQUENTIAL_ANCHORS, 'mandatory_geometry_anchors': GEOMETRY_ANCHORS,
+    result = {'method': SEQUENTIAL_ANCHORS, 'mandatory_geometry_anchors': GEOMETRY_ANCHORS,
         'mandatory_direct_check_locations': 2*GEOMETRY_ANCHORS-1,
         'wavelength_count': len(design_wavelengths(config)), 'initial_width_table_slots': len(design_wavelengths(config))*config.optimizer.sweep_width_samples,
         'initial_coupling_table_slots': len(design_wavelengths(config))*GEOMETRY_ANCHORS*config.optimizer.sweep_offset_samples,
@@ -51,6 +51,12 @@ def initial_workload(config):
         'note': 'Sample slots include reusable data and duplicate geometries; not fresh FDE calls. '
                 'Endpoint preflight, lower modes, capacity probes, tracking recovery and refinements add work. '
                 'Hard budgets can make the mandatory construction incomplete; no smaller geometry is substituted.'}
+    if config.optimizer.coupling_sampling == ADAPTIVE_OFFSETS:
+        result['coupling_sampling'] = ADAPTIVE_OFFSETS
+        result['initial_coupling_table_slots'] = len(design_wavelengths(config))*(
+            (GEOMETRY_ANCHORS-3)*config.optimizer.adaptive_offset_initial_samples+3)
+        result['note'] += ' Adaptive slots include permitted offsets only; direct checks remain mandatory.'
+    return result
 
 
 def optimize_sequential_anchors(backend, config, bank, endpoint, *, progress=None, checkpoint_dir=None):
@@ -150,6 +156,11 @@ def optimize_sequential_anchors(backend, config, bank, endpoint, *, progress=Non
     if progress:
         progress.checkpoint('width_stage_frozen', width_stage)
 
+    adaptive = None
+    if o.coupling_sampling == ADAPTIVE_OFFSETS:
+        from .adaptive_coupling import AdaptiveOffsets
+        adaptive = AdaptiveOffsets(backend, config, bank, endpoint, width_anchors, z, waves, state, save, note, timed)
+
     def get_row(width, offsets):
         key = float(width), tuple(offsets)
         if key not in state['rows']:
@@ -162,12 +173,17 @@ def optimize_sequential_anchors(backend, config, bank, endpoint, *, progress=Non
     offsets = signed_offset_grid(g.d_c2c_input_m, g.d_c2c_output_m, o.sweep_offset_samples)
     if state.get('target_spec') is None:
         if o.target_policy == FEASIBLE:
-            offsets, _, _, evidence = measure(config, width_anchors, z, offsets, waves, get_row, note=note)
+            if adaptive is not None:
+                offsets, evidence = adaptive.measure_capacity()
+            else:
+                offsets, _, _, evidence = measure(config, width_anchors, z, offsets, waves, get_row, note=note)
             state['capacity_selection'] = evidence
             state['capacity_offsets'] = offsets
             state['target_spec'] = specification(scale, policy=FEASIBLE,
                 requested_ratio=o.requested_kappa_over_delta, capacity=evidence['capacity_rad_per_m'])
         else:
+            if adaptive is not None:
+                adaptive.initialize()
             state['target_spec'] = specification(scale)
         save()
     spec = state['target_spec']
@@ -184,56 +200,76 @@ def optimize_sequential_anchors(backend, config, bank, endpoint, *, progress=Non
         return state['profiles'][key]
 
     # Stage 2 refines offset tables only. No width-selection call is made here.
-    history = []
+    history = state.setdefault('adaptive_offset_history', []) if adaptive is not None else []
+    first_refinement = state.get('adaptive_offset_refinement', 0) if adaptive is not None else 0
     nd = o.sweep_offset_samples
-    for refinement in range(o.max_grid_refinements+1):
-        offsets = signed_offset_grid(g.d_c2c_input_m, g.d_c2c_output_m, nd)
-        if state.get('capacity_offsets') is not None:
-            offsets = np.unique(np.r_[offsets, state['capacity_offsets']])
-            if g.d_c2c_input_m > g.d_c2c_output_m:
-                offsets = offsets[::-1]
-        if len(offsets) > o.sweep_samples_max:
-            raise ValueError('Offset grid including capacity probes exceeds sweep_samples_max.')
-        pairs = [get_row(float(width), offsets) for width in width_anchors]
-        rows = np.asarray([row for row, _ in pairs])
+    for refinement in range(first_refinement, max(first_refinement, o.max_grid_refinements)+1):
+        if adaptive is not None:
+            offset_anchors, chosen_prediction, offsets, rows = adaptive.select(kt, kscale)
+            rejected = sum(row['rejected'] for row in adaptive.rows.values())
+        else:
+            offsets = signed_offset_grid(g.d_c2c_input_m, g.d_c2c_output_m, nd)
+            if state.get('capacity_offsets') is not None:
+                offsets = np.unique(np.r_[offsets, state['capacity_offsets']])
+                if g.d_c2c_input_m > g.d_c2c_output_m:
+                    offsets = offsets[::-1]
+            if len(offsets) > o.sweep_samples_max:
+                raise ValueError('Offset grid including capacity probes exceeds sweep_samples_max.')
+            pairs = [get_row(float(width), offsets) for width in width_anchors]
+            rows = np.asarray([row for row, _ in pairs])
+            candidates = np.unique(np.r_[np.linspace(offsets.min(), offsets.max(),
+                (len(offsets)-1)*o.sweep_interpolation_subdivisions+1), offsets])
+            if offsets[0] > offsets[-1]:
+                candidates = candidates[::-1]
+            predictions = np.array([interpolate_samples(offsets, row, candidates) for row in rows])
+            costs = np.max(abs(predictions-kt[:, None, None]), axis=1)/kscale
+            costs[~np.isfinite(costs)] = np.inf
+            costs = np.where(offset_mask(config, z, candidates), costs, np.inf)
+            indices = monotone_path(costs, candidates, z, o.maximum_slope_m_per_m)
+            offset_anchors = candidates[indices]
+            chosen_prediction = np.array([predictions[j, :, indices[j]] for j in range(len(z))]).T
+            rejected = sum(bad for _, bad in pairs)
         require_principal_coefficients(rows, config)
-        candidates = np.unique(np.r_[np.linspace(offsets.min(), offsets.max(),
-            (len(offsets)-1)*o.sweep_interpolation_subdivisions+1), offsets])
-        if offsets[0] > offsets[-1]:
-            candidates = candidates[::-1]
-        predictions = np.array([interpolate_samples(offsets, row, candidates) for row in rows])
-        costs = np.max(abs(predictions-kt[:, None, None]), axis=1)/kscale
-        costs[~np.isfinite(costs)] = np.inf
-        costs = np.where(offset_mask(config, z, candidates), costs, np.inf)
-        indices = monotone_path(costs, candidates, z, o.maximum_slope_m_per_m)
-        offset_anchors = candidates[indices]
         dp = AnchoredProfile(d.length_m, z, offset_anchors)
         validate_offset_profile(config, dp)
         if _check_fabrication_constraints(config, wp, dp):
             raise ValueError('Sequential anchor geometry violates slope/curvature constraints.')
         actual = evaluate(offset_anchors, z)
         actual_kappa = np.array([[c.kappa for c in row] for row in actual])
-        chosen_prediction = np.array([predictions[j, :, indices[j]] for j in range(len(z))]).T
         table_error = float(np.max(abs(actual_kappa-chosen_prediction))/kscale)
         objectives = component_objectives(actual, z, config, endpoint, spec)
         # Every completed candidate has all mandatory independent midpoint checks.
         check_z = np.sort(np.r_[z, (z[1:]+z[:-1])/2])
         checked = evaluate(offset_anchors, check_z)
-        history.append({'method': SEQUENTIAL_ANCHORS, 'stage': 'coupling', 'refinement': refinement,
+        record = {'method': SEQUENTIAL_ANCHORS, 'stage': 'coupling', 'refinement': refinement,
             'success': bool(width_stage['table_converged'] and table_error <= d.grid_convergence_rtol),
             'objective': objectives['kappa'], 'width_objective': width_stage['objective'],
             'coupling_table_error': table_error, 'offset_sweep_samples': len(offsets),
             'geometry_anchor_count': GEOMETRY_ANCHORS, 'width_frozen_during_offset_fit': True,
             'frozen_width_id': width_stage['freeze_id'], 'selection_objective': 'complex_kappa_only',
-            'target_fit_acceptance_threshold': None})
+            'target_fit_acceptance_threshold': None}
+        if adaptive is not None and history and history[-1]['refinement'] == refinement:
+            history[-1] = record
+        else:
+            history.append(record)
+        if adaptive is not None:
+            save()
         next_nd = 2*nd-1
         proposed = np.unique(np.r_[signed_offset_grid(g.d_c2c_input_m, g.d_c2c_output_m, next_nd),
                                    state.get('capacity_offsets', [])])
-        if table_error <= d.grid_convergence_rtol or refinement == o.max_grid_refinements or len(proposed) > o.sweep_samples_max:
+        if (table_error <= d.grid_convergence_rtol or refinement >= o.max_grid_refinements
+                or (adaptive is None and len(proposed) > o.sweep_samples_max)):
             break
-        if not planner.allows(len(z)*len(proposed)*len(waves), len(check_z)*len(waves)):
+        work = (2*(len(z)-3) if adaptive is not None else len(z)*len(proposed))*len(waves)
+        if not planner.allows(work, len(check_z)*len(waves)):
             history[-1]['stop_reason'] = 'completion_plan_offset_refinement_deferred'
             break
+        if adaptive is not None and not adaptive.refine_targets(offset_anchors):
+            history[-1]['stop_reason'] = 'adaptive_row_sample_limit'
+            break
+        if adaptive is not None:
+            state['adaptive_offset_refinement'] = refinement+1
+            save()
         nd = next_nd
     if width_stage['freeze_id'] != width_identity(z, width_anchors):
         raise ValueError('Width geometry changed during coupling fitting.')
@@ -287,7 +323,7 @@ def optimize_sequential_anchors(backend, config, bank, endpoint, *, progress=Non
         'kappa_real_rad_per_m': rows.real.tolist(), 'kappa_imag_rad_per_m': rows.imag.tolist(),
         'valid_samples': np.isfinite(rows).tolist(), 'wavelengths_m': waves.tolist(),
         'coupling_array_order': 'anchor, wavelength, signed offset',
-        'rejected_offset_samples': sum(bad for _, bad in pairs),
+        'rejected_offset_samples': rejected,
         'target_spec': spec, 'capacity_selection': state.get('capacity_selection'),
         'capacity_recheck': capacity_recheck, 'optimizer_called': False,
         'combined_objective_used_for_selection': False, 'initial_workload': initial_workload(config),
@@ -297,6 +333,11 @@ def optimize_sequential_anchors(backend, config, bank, endpoint, *, progress=Non
                        'geometry_frozen': True, 'target_fit_acceptance_threshold': None}},
         'sample_slot_counts': {'isolated_width': len(width_stage['sweep_width_m'])*len(waves),
                               'coupling_table': int(rows.size)}, 'counts_are_not_fresh_fde_solves': True}
+    if adaptive is not None:
+        report['coupling_sampling'] = adaptive.summary()
+        report['coupling_sampling']['selected_prediction_real_rad_per_m'] = chosen_prediction.real.tolist()
+        report['coupling_sampling']['selected_prediction_imag_rad_per_m'] = chosen_prediction.imag.tolist()
+        report['sample_slot_counts']['coupling_table'] = report['coupling_sampling']['direct_sample_slots']
     converged = bool(width_stage['table_converged'] and coupling_stage['table_converged']
                      and coupling_stage['detuning_recheck_passed'] and grid_history[-1]['grid_converged'])
     solution = ProfileSolution(width_anchors, offset_anchors, check_z, waves, dt, kt_dense, checked,
@@ -320,6 +361,11 @@ def validate_stages(solution, endpoint, config):
     if any(not np.any(np.isclose(solution.z_m, coordinate, rtol=0, atol=1e-15)) for coordinate in required):
         raise ValueError('Sequential method requires direct coefficients at all 33 anchor/midpoint locations.')
     report = solution.sweep_report or {}
+    if config.optimizer.coupling_sampling == ADAPTIVE_OFFSETS:
+        from .adaptive_coupling import validate_sampling
+        validate_sampling(report.get('coupling_sampling'), config, solution)
+    elif report.get('coupling_sampling') is not None:
+        raise ValueError('Adaptive sampling evidence requires its original named policy.')
     stages = report.get('stages', {})
     width, coupling, validation = (stages.get(key, {}) for key in ('width', 'coupling', 'validation'))
     frozen = width_identity(z, solution.w1_control_m)
