@@ -73,6 +73,9 @@ def physics_signature(config, block):
     if config.solver.calibration is not None:
         signature['block0_certificate_id'] = config.solver.calibration['certificate_id']
     if block>=2:
+        if config.solver.coupling_branch_policy != 'continued_complex_v1' or config.optimizer.offset_policy != 'unrestricted_v1':
+            signature['numerical_policies'] = {'coupling_branch':config.solver.coupling_branch_policy,
+                                              'offset':config.optimizer.offset_policy}
         if config.optimizer.target_policy != 'fixed_ratio_blackman_v1':
             signature['profile_target'] = {'policy':config.optimizer.target_policy,
                 'requested_kappa_over_delta':config.optimizer.requested_kappa_over_delta,
@@ -191,11 +194,13 @@ def validate_endpoint(endpoint, config):
 
 
 def validate_grid(grid, solution, config):
+    from .numerical_policies import require_principal_coefficients
     if len(grid)!=len(solution.wavelengths_m) or any(len(row)!=len(solution.z_m) for row in grid):
         raise ValueError('Saved coefficient grid dimensions do not match its coordinates.')
     flags, low = {}, 0
     for row in grid:
         for c in row:
+            require_principal_coefficients([c.kappa], config)
             for key in COMPLEX_FIELDS:
                 value = complex(getattr(c,key))
                 if not np.isfinite(value.real) or not np.isfinite(value.imag): raise ValueError('Non-finite core coefficient '+key)
@@ -217,6 +222,8 @@ def validate_solution(solution, endpoint, config):
         raise ValueError('Profile representation does not match its method/anchor coordinates.')
     from .geometry import solution_profiles
     width_profile, offset_profile = solution_profiles(config, solution)
+    from .numerical_policies import validate_offset_profile
+    validate_offset_profile(config, offset_profile)
     for values, minimum in ((solution.z_m,3),(solution.wavelengths_m,1 if is_single(config) else 2)):
         if values.ndim!=1 or len(values)<minimum or not np.all(np.isfinite(values)) or np.any(np.diff(values)<=0):
             raise ValueError(f'Saved grid coordinates must be finite, increasing 1D arrays with at least {minimum} points.')
@@ -254,6 +261,7 @@ def validate_solution(solution, endpoint, config):
     for actual,target in zip((solution.delta_target_rad_per_m,solution.kappa_target_rad_per_m),expected):
         if actual.shape!=target.shape or not np.allclose(actual,target,rtol=1e-10,atol=1e-6): raise ValueError('Saved coefficient targets are inconsistent.')
     if not np.isfinite(solution.objective) or solution.objective<0: raise ValueError('Saved profile objective is invalid.')
+    quality = validate_grid(solution.cross_coefficients,solution,config)
     from .profiles import minimax_objective
     from .optimize import _check_fabrication_constraints
     actual_objective = minimax_objective(solution.cross_coefficients,solution.z_m,config.device.length_m,endpoint.delta_beta_max_rad_per_m,target_spec=solution.target_spec)[0]
@@ -264,7 +272,6 @@ def validate_solution(solution, endpoint, config):
     if config.optimizer.method == SEQUENTIAL_ANCHORS:
         from .sequential_anchors import validate_stages
         validate_stages(solution,endpoint,config)
-    quality = validate_grid(solution.cross_coefficients,solution,config)
     if config.solver.tracking_method == 'guarded_translation_v1':
         from .tracking import endpoint_consistency
         quality['endpoint_mode_consistency'] = endpoint_consistency(solution.cross_coefficients,solution.wavelengths_m,endpoint,config)
@@ -406,4 +413,6 @@ def geometry_data(config, endpoint, solution):
              'geometry': clean(config.as_dict()['geometry'])}
     if solution.anchor_z_m is not None:
         value.update(schema_version=2, profile_kind=solution.profile_kind, anchor_z_m=clean(solution.anchor_z_m))
+    if config.optimizer.offset_policy != 'unrestricted_v1':
+        value['offset_policy'] = config.optimizer.offset_policy
     return dict(value, geometry_id=digest(value))

@@ -97,7 +97,8 @@
     "batch_mode_data": true,
     "raw_cache_memory_entries": 16,
     "zero_mode_retries": 1,
-    "isolated_reference": "retained_slabs_v1"
+    "isolated_reference": "retained_slabs_v1",
+    "coupling_branch_policy": "principal_positive_root_v1"
   },
   "optimizer": {
     "method": "sequential_17_anchor_v1",
@@ -114,7 +115,8 @@
     "random_seed": 20261120,
     "target_policy": "feasible_kappa_blackman_v1",
     "requested_kappa_over_delta": 0.5,
-    "capacity_max_refinements": 2
+    "capacity_max_refinements": 2,
+    "offset_policy": "midpoint_signed_offset_v1"
   },
   "endpoint_search": {
     "method": "adaptive_1d",

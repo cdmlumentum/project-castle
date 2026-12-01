@@ -113,6 +113,7 @@ class SolverConfig:
     minimum_te_fraction: float = 0.45
     minimum_mode_overlap: float = 0.55
     tracking_method: str = "legacy"
+    coupling_branch_policy: str = 'continued_complex_v1'
     tracking_recovery_depth: int = 3
     endpoint_domain_policy: str = "strict"
     field_overlap_crosscheck_max_basis_overlap: float = 0.95
@@ -154,6 +155,7 @@ class OptimizerConfig:
     # Omitted fields retain historical handoff semantics. Standard sweep JSONs
     # explicitly opt into the independently named capacity-based target policy.
     target_policy: str = 'fixed_ratio_blackman_v1'
+    offset_policy: str = 'unrestricted_v1'
     requested_kappa_over_delta: float = .5
     capacity_max_refinements: int = 2
     complete_within_seconds: float | None = None
@@ -353,6 +355,14 @@ class WorkflowConfig:
             raise ValueError("Use at least four spline control points per profile.")
         if o.target_policy not in {'fixed_ratio_blackman_v1','feasible_kappa_blackman_v1'}:
             raise ValueError('Unknown optimizer.target_policy.')
+        from .numerical_policies import PRINCIPAL_ROOT, CONTINUED_ROOT, SIGNED_OFFSETS, UNRESTRICTED_OFFSETS
+        if s.coupling_branch_policy not in {PRINCIPAL_ROOT, CONTINUED_ROOT}:
+            raise ValueError('Unknown solver.coupling_branch_policy.')
+        if o.offset_policy not in {SIGNED_OFFSETS, UNRESTRICTED_OFFSETS}:
+            raise ValueError('Unknown optimizer.offset_policy.')
+        if o.offset_policy == SIGNED_OFFSETS:
+            if o.method not in SWEEP_METHODS or not g.d_c2c_input_m < 0 < g.d_c2c_output_m:
+                raise ValueError('Signed offsets require a sweep method and negative/positive endpoints.')
         if isinstance(o.requested_kappa_over_delta,bool) or not math.isfinite(o.requested_kappa_over_delta) or o.requested_kappa_over_delta <= 0:
             raise ValueError('requested_kappa_over_delta must be finite and positive.')
         if o.target_policy == 'fixed_ratio_blackman_v1' and o.requested_kappa_over_delta != .5:

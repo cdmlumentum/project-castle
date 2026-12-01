@@ -279,7 +279,7 @@ function vlac_choose_pair(candidates,upper_value,lower_value,refs,threshold) {
     return result;
 }
 
-function vlac_extract(beta_upper,beta_lower,beta_plus,beta_minus,previous_kappa,has_previous) {
+function vlac_extract_policy(beta_upper,beta_lower,beta_plus,beta_minus,previous_kappa,has_previous,principal_positive_root) {
     result=struct;
     result.beta_upper=beta_upper; result.beta_lower=beta_lower;
     result.beta_plus=beta_plus; result.beta_minus=beta_minus;
@@ -287,14 +287,22 @@ function vlac_extract(beta_upper,beta_lower,beta_plus,beta_minus,previous_kappa,
     result.delta_12=result.delta_beta/2; result.delta_pm=(beta_plus-beta_minus)/2;
     squared=result.delta_pm^2-result.delta_12^2;
     kappa=sqrt(squared+0i);
-    if (has_previous) {
+    if (principal_positive_root) {
+        if ((real(kappa)<0)|((real(kappa)==0)&(imag(kappa)<0))) { kappa=-kappa; }
+    } else { if (has_previous) {
         if (abs(-kappa-previous_kappa)<abs(kappa-previous_kappa)) { kappa=-kappa; }
     } else {
         if ((real(kappa)<-1e-12)|((abs(real(kappa))<=1e-12)&(imag(kappa)<0))) { kappa=-kappa; }
-    }
+    } }
     result.kappa=kappa; result.extraction_flag="ok";
     scale=max([abs(result.delta_pm)^2,abs(result.delta_12)^2,1]);
     if ((real(squared)<-1e-8*scale)&(abs(imag(squared))<1e-8*scale)) { result.extraction_flag="negative_kappa_squared"; }
+    return result;
+}
+
+function vlac_extract(beta_upper,beta_lower,beta_plus,beta_minus,previous_kappa,has_previous) {
+    # Direct callers use the positive root; configured legacy callers are explicit.
+    result=vlac_extract_policy(beta_upper,beta_lower,beta_plus,beta_minus,previous_kappa,has_previous,1);
     return result;
 }
 
@@ -307,7 +315,8 @@ function vlac_coefficients_from_raw(cfg,wavelength,refs,previous_kappa,has_previ
     pair=vlac_choose_pair(candidates,upper_value.mode,lower_value.mode,refs,cfg.minimum_te_fraction);
     if (!pair.ok) { result.error=pair.error; return result; }
     scale=2*pi/wavelength;
-    coefficients=vlac_extract(scale*upper_value.mode.neff,scale*lower_value.mode.neff,scale*pair.plus.neff,scale*pair.minus.neff,previous_kappa,has_previous);
+    principal=0; if (isfield(cfg,"principal_positive_root")) { principal=cfg.principal_positive_root; }
+    coefficients=vlac_extract_policy(scale*upper_value.mode.neff,scale*lower_value.mode.neff,scale*pair.plus.neff,scale*pair.minus.neff,previous_kappa,has_previous,principal);
     overlap_ul=vlac_overlap(upper_value.mode,lower_value.mode);
     upper_weight=vlac_overlap(pair.plus,upper_value.mode)^2;
     lower_weight=vlac_overlap(pair.plus,lower_value.mode)^2;

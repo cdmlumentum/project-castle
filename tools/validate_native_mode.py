@@ -49,12 +49,22 @@ def math_checks(backend):
         upper, lower, plus, minus, previous = values
         session.putv("vlac_test_beta", np.array([upper, lower, plus, minus, previous or 0], dtype=complex))
         session.putv("vlac_test_has_previous", float(previous is not None))
-        session.eval("vlac_test_coefficient=vlac_extract(vlac_test_beta(1),vlac_test_beta(2),vlac_test_beta(3),vlac_test_beta(4),vlac_test_beta(5),vlac_test_has_previous);")
+        session.eval('vlac_math_error=""; try { vlac_test_coefficient=vlac_extract(vlac_test_beta(1),vlac_test_beta(2),vlac_test_beta(3),vlac_test_beta(4),vlac_test_beta(5),vlac_test_has_previous); } catch(vlac_math_error);')
+        if session.getv('vlac_math_error'):
+            raise RuntimeError(str(session.getv('vlac_math_error')))
         actual = session.getv("vlac_test_coefficient")
         expected = extract_coupling(upper, lower, plus, minus, previous_kappa=previous)
         checks.append({"name": f"coupling_{index}",
                        "passed": bool(np.allclose(scalar(actual["kappa"]), expected.kappa, rtol=1e-12, atol=1e-12)
                                       and actual["extraction_flag"] == expected.extraction_flag)})
+        for policy, principal in (('principal_positive_root_v1',1),('continued_complex_v1',0)):
+            session.putv('vlac_test_principal',float(principal))
+            session.eval('vlac_test_coefficient=vlac_extract_policy(vlac_test_beta(1),vlac_test_beta(2),vlac_test_beta(3),vlac_test_beta(4),vlac_test_beta(5),vlac_test_has_previous,vlac_test_principal);')
+            actual=session.getv('vlac_test_coefficient')
+            expected=extract_coupling(upper,lower,plus,minus,previous_kappa=previous,branch_policy=policy)
+            checks.append({'name':f'coupling_{policy}_{index}',
+                           'passed':bool(np.allclose(scalar(actual['kappa']),expected.kappa,rtol=1e-12,atol=1e-12)
+                                         and actual['extraction_flag']==expected.extraction_flag)})
     coordinates = np.array([0., .1, .4, .7, 1.])
     queries = np.linspace(0, 1, 27)
     for index, values in enumerate((coordinates**2, np.array([0., 1., -2., 0., 0.]), np.ones(5))):
@@ -93,7 +103,8 @@ def native_block_smoke(backend, output=None):
         # This fixture exercises the standalone alternative, not production optics.
         fixture_config = replace(backend.config,
             solver=replace(backend.config.solver,isolated_reference='removed_guide_v23',tracking_method='legacy',calibration=None),
-            optimizer=replace(backend.config.optimizer,method='bounded_powell',target_policy='fixed_ratio_blackman_v1'),
+            optimizer=replace(backend.config.optimizer,method='bounded_powell',target_policy='fixed_ratio_blackman_v1',
+                              offset_policy='unrestricted_v1'),
             endpoint_search=replace(backend.config.endpoint_search,pso_lower_mode_state_independent=True))
         bundle = prepare_bundle(fixture_config, folder, width_samples=3)
         session.eval("matlabload(" + json.dumps((bundle/"native_config.mat").as_posix()) + ");")

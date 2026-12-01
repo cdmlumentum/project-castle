@@ -136,6 +136,7 @@ class NativeLumapiBackend(LumapiBackend):
             "zero_mode_retries": float(cfg.solver.zero_mode_retries),
             "minimum_te_fraction": cfg.solver.minimum_te_fraction,
             "minimum_mode_overlap": cfg.solver.minimum_mode_overlap,
+            "principal_positive_root": float(cfg.solver.coupling_branch_policy == 'principal_positive_root_v1'),
             "field_overlap_crosscheck_max_basis_overlap": cfg.solver.field_overlap_crosscheck_max_basis_overlap,
             "material_fit_max_coefficients": float(cfg.materials.material_fit_max_coefficients),
             "silica_table": material_samples(bank.silica, wavelengths).astype(complex),
@@ -224,7 +225,7 @@ class NativeLumapiBackend(LumapiBackend):
         if not request['lower']: geometry.pop('w2_m', None)
         cfg = self.native_config(mesh_accuracy)
         for key in ('geometry','minimum_te_fraction','minimum_mode_overlap','field_overlap_crosscheck_max_basis_overlap',
-                    'endpoint_lower_state_independent','length_m','liquid_cross_n','liquid_bar_n'):
+                    'endpoint_lower_state_independent','length_m','liquid_cross_n','liquid_bar_n','principal_positive_root'):
             cfg.pop(key, None)
         return stable_key({'native_raw': self.script_hash, 'provenance': optical_identity(self.config),
                            'config': cfg,
@@ -355,7 +356,8 @@ class NativeLumapiBackend(LumapiBackend):
         if u+l>0 and ul<=self.config.solver.field_overlap_crosscheck_max_basis_overlap:
             check = abs(scale*(plus.neff-minus.neff)/2)*2*np.sqrt(u*l)/(u+l)
         coefficient = extract_coupling(*(scale*m.neff for m in (upper,lower,plus,minus)),
-            previous_kappa=previous_kappa,kappa_profile_check=float(check),overlap_upper_lower=ul,
+            previous_kappa=previous_kappa,branch_policy=self.config.solver.coupling_branch_policy,
+            kappa_profile_check=float(check),overlap_upper_lower=ul,
             min_mode_overlap=min(u_overlap,l_overlap,pair_overlap),
             identities=tuple(m.identity for m in (upper,lower,plus,minus)))
         valid = True

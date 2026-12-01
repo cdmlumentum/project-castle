@@ -13,6 +13,11 @@ Blocks 2–3. Run `python tools/run_vlac.py check-lower-state --help` for its op
 
 This project orchestrates cross-section simulations in Ansys Lumerical MODE/FDE from Python. It implements endpoint detuning search, Blackman-target minimax profile optimization, separate cross/bar coefficient extraction, two-mode propagation, wavelength-dependent IL/XT export, and validation hooks.
 
+Version 0.30.0 standard configs select the [positive complex coupling root and
+midpoint-signed offsets](docs/methods/positive-root-signed-offsets.md): negative
+before the midpoint, zero at the midpoint, and positive afterward. These named
+policies retain the existing tracking and convergence gates.
+
 This checkout includes local MODE integration and an optional native Lumerical script core. Start with [Native MODE development and execution](docs/methods/native-mode.md) for the implementation boundary, the runnable block scripts, and the comparison procedure. The original v23 source is recorded in [the import manifest](docs/legacy/v23-import.json).
 
 Use `python tools/run_vlac.py ...` to run this checkout explicitly; another `vlac` package may already be installed on this computer. `python tools/run_tests.py` likewise selects this checkout. Installation with `python -m pip install -e .` makes the `vlac` and `vlac-native` entry points available in the selected Python environment.

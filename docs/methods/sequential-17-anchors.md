@@ -5,6 +5,10 @@
 `config/native_sweep.json` retains `sweep_anchored_v1` for historical comparisons.
 Omitted fields in saved/custom configurations retain their previous semantics.
 
+Version 0.30.0 standard configs additionally select [positive-root coupling and
+midpoint-signed offsets](positive-root-signed-offsets.md), consistently in capacity,
+fitting and handoff checks. The 17/33 construction and tracking gates stay intact.
+
 This method constructs exactly 17 uniformly spaced geometry knots, including
 both fixed endpoints and z=L/2. For L=1.5 mm the spacing is 93.75 um. Width and
 signed lateral offset are interpolated separately with shape-preserving PCHIP

@@ -130,7 +130,7 @@ def coefficient_pair(upper, lower, candidates, references, previous_kappa, confi
     if u+l > 0 and ul <= config.solver.field_overlap_crosscheck_max_basis_overlap:
         check = abs(scale*(plus.neff-minus.neff)/2)*2*np.sqrt(u*l)/(u+l)
     coefficient = extract_coupling(*(scale*m.neff for m in (upper, lower, plus, minus)),
-        previous_kappa=previous_kappa, kappa_profile_check=check,
+        previous_kappa=previous_kappa, branch_policy=config.solver.coupling_branch_policy, kappa_profile_check=check,
         overlap_upper_lower=ul, min_mode_overlap=overlap,
         identities=(upper.identity, lower.identity, plus.identity, minus.identity))
     if overlap < config.solver.minimum_mode_overlap:
@@ -401,6 +401,7 @@ def _check_profile(run, config, endpoint, solution, geometry, lower, profile, li
                 # Keep actual coupled eigenvalues fixed to isolate this substitution.
                 approx = extract_coupling(base.beta_upper, (2*np.pi/wavelength)*shared_lower.neff,
                     base.beta_plus, base.beta_minus, previous_kappa=previous_approximate_kappa,
+                    branch_policy=config.solver.coupling_branch_policy,
                     kappa_profile_check=base.kappa_profile_check,
                     overlap_upper_lower=field_overlap(upper, shared_lower),
                     min_mode_overlap=base.min_mode_overlap,

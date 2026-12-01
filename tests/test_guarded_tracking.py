@@ -145,7 +145,8 @@ class GuardedTrackingTests(unittest.TestCase):
                                d_c2c_m=0.,state='cross',liquid_index=1.55)
         actual,reference=backend.evaluate_coefficients(geometry,1.26e-6,previous_kappa=-1.)
         scale=2*np.pi/1.26e-6
-        expected=extract_coupling(*(scale*m.neff for m in (a,b,plus,minus)),previous_kappa=-1.)
+        expected=extract_coupling(*(scale*m.neff for m in (a,b,plus,minus)),previous_kappa=-1.,
+                                 branch_policy=cfg.solver.coupling_branch_policy)
         self.assertAlmostEqual(actual.kappa.real,expected.kappa.real)
         self.assertLess(actual.kappa.real,0)
         self.assertTrue(reference.valid)

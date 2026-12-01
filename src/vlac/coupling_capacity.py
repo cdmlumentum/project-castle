@@ -6,13 +6,17 @@ certificate. One offset is shared across wavelengths at each geometry anchor.
 
 from .spectral import design_wavelengths, require_design_grid
 import numpy as np
+from .numerical_policies import offset_mask, require_principal_coefficients, SIGNED_OFFSETS
 from .geometry import blackman_theta
 
 
 def capacity_path(rows, offsets, z, config):
     from .sweep_anchored import monotone_path
     rows = np.asarray(rows, complex)
+    require_principal_coefficients(rows, config)
     offsets, z = np.asarray(offsets), np.asarray(z)
+    if config.optimizer.offset_policy == SIGNED_OFFSETS and not np.any(z == config.device.length_m/2):
+        raise ValueError('Signed capacity requires an exact midpoint anchor.')
     if (rows.ndim != 3 or rows.shape[0] != len(z) or rows.shape[1] != len(design_wavelengths(config)) or rows.shape[2] != len(offsets)
             or len(z) < 3 or np.any(np.diff(z) <= 0) or not np.all(np.isfinite(z))
             or not np.all(np.isfinite(offsets)) or len(offsets)<1
@@ -28,7 +32,8 @@ def capacity_path(rows, offsets, z, config):
     common = np.min(rows.real, axis=1)
     sine = np.sin(blackman_theta(z, config.device.length_m))
     interior = sine > 1e-12
-    eligible = finite & imaginary_ok & (common > 0)
+    permitted = offset_mask(config, z, offsets)
+    eligible = finite & imaginary_ok & (common > 0) & permitted
     supply = np.full(common.shape, -np.inf)
     np.divide(common, sine[:, None], out=supply, where=eligible & interior[:, None])
     valid_supply = supply[np.isfinite(supply)]
@@ -36,7 +41,7 @@ def capacity_path(rows, offsets, z, config):
         raise ValueError('No positive, valid real-target coupling capacity; optical data were not rescaled.')
     ceiling = float(valid_supply.max())
     for j in np.flatnonzero(~interior):
-        supply[j] = np.where(finite[j] & imaginary_ok[j], ceiling, -np.inf)
+        supply[j] = np.where(finite[j] & imaginary_ok[j] & permitted[j], ceiling, -np.inf)
     indices = monotone_path(-supply, offsets, z, config.optimizer.maximum_slope_m_per_m)
     along = supply[np.arange(len(z)), indices]
     limiting = np.where(interior, along, np.inf)
@@ -74,6 +79,7 @@ def measure(config, widths, z, offsets, wavelengths, get_row, *, note=lambda tex
         result = capacity_path(rows, offsets, z, config)
         common = np.min(midpoint.real, axis=0)
         valid = np.all(np.isfinite(midpoint), axis=0)
+        valid &= offset_mask(config, z[[middle]], offsets)[0]
         valid &= np.all(abs(midpoint.imag) <= config.convergence.coefficient_atol_rad_per_m
                         + config.convergence.coefficient_rtol*abs(midpoint.real), axis=0)
         common = np.where(valid & (common > 0), common, -np.inf)
@@ -108,6 +114,7 @@ def measure(config, widths, z, offsets, wavelengths, get_row, *, note=lambda tex
         previous = result['capacity_rad_per_m'], midpoint_peak
         offsets = proposed
     report = dict(result, schema_version=1, converged=converged, stop_reason=reason, history=history,
+        coupling_branch_policy=config.solver.coupling_branch_policy, offset_policy=config.optimizer.offset_policy,
         midpoint_width_m=float(widths[middle]), midpoint_peak_offset_m=float(offsets[peak]),
         midpoint_common_peak_rad_per_m=midpoint_peak,
         midpoint_kappa_real_at_common_peak_rad_per_m=midpoint[:, peak].real.tolist(),
@@ -123,6 +130,9 @@ def measure(config, widths, z, offsets, wavelengths, get_row, *, note=lambda tex
 
 
 def validate_evidence(report, config):
+    if (report.get('coupling_branch_policy', 'continued_complex_v1') != config.solver.coupling_branch_policy
+            or report.get('offset_policy', 'unrestricted_v1') != config.optimizer.offset_policy):
+        raise ValueError('Saved capacity numerical policies disagree with the configuration.')
     require_design_grid(report['wavelengths_m'],config)
     table = report['selection_table']
     z = np.asarray(table['anchor_z_m'])

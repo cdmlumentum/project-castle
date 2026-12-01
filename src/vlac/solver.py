@@ -862,6 +862,7 @@ vlac_mode_data.cards=vlac_cards;
                 if previous_kappa is None
                 else [previous_kappa.real, previous_kappa.imag]
             ),
+            "coupling_branch_policy": self.config.solver.coupling_branch_policy,
         }
         return stable_key(payload)
 
@@ -1059,6 +1060,7 @@ vlac_mode_data.cards=vlac_cards;
             beta_plus,
             beta_minus,
             previous_kappa=previous_kappa,
+            branch_policy=self.config.solver.coupling_branch_policy,
             kappa_profile_check=profile_check,
             overlap_upper_lower=overlap_ul,
             min_mode_overlap=min(

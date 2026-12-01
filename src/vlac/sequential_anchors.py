@@ -22,6 +22,7 @@ from .provenance import checkpoint_identity
 from .sequential import isolated_detuning_grid
 from .sweep_anchored import coupling_row, interpolate_samples, monotone_path, signed_offset_grid
 from .targets import FEASIBLE, specification, coupling_scale, notify
+from .numerical_policies import offset_mask, validate_offset_profile, require_principal_coefficients
 
 
 def component_objectives(coefficients, z, config, endpoint, target_spec):
@@ -195,6 +196,7 @@ def optimize_sequential_anchors(backend, config, bank, endpoint, *, progress=Non
             raise ValueError('Offset grid including capacity probes exceeds sweep_samples_max.')
         pairs = [get_row(float(width), offsets) for width in width_anchors]
         rows = np.asarray([row for row, _ in pairs])
+        require_principal_coefficients(rows, config)
         candidates = np.unique(np.r_[np.linspace(offsets.min(), offsets.max(),
             (len(offsets)-1)*o.sweep_interpolation_subdivisions+1), offsets])
         if offsets[0] > offsets[-1]:
@@ -202,9 +204,11 @@ def optimize_sequential_anchors(backend, config, bank, endpoint, *, progress=Non
         predictions = np.array([interpolate_samples(offsets, row, candidates) for row in rows])
         costs = np.max(abs(predictions-kt[:, None, None]), axis=1)/kscale
         costs[~np.isfinite(costs)] = np.inf
+        costs = np.where(offset_mask(config, z, candidates), costs, np.inf)
         indices = monotone_path(costs, candidates, z, o.maximum_slope_m_per_m)
         offset_anchors = candidates[indices]
         dp = AnchoredProfile(d.length_m, z, offset_anchors)
+        validate_offset_profile(config, dp)
         if _check_fabrication_constraints(config, wp, dp):
             raise ValueError('Sequential anchor geometry violates slope/curvature constraints.')
         actual = evaluate(offset_anchors, z)

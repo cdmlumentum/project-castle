@@ -40,7 +40,7 @@ def installation_identity(config):
 def implementation_identity(family='optical'):
     from .block_io import digest
     names = ['geometry.py', 'materials.py', 'modes.py', 'solver.py', 'native_backend.py',
-             'native/vlac_core.lsf', 'tracking.py']
+             'native/vlac_core.lsf', 'tracking.py', 'numerical_policies.py']
     if family == 'workflow':
         names += ['spectral.py', 'profiles.py', 'targets.py', 'coupling_capacity.py', 'optimize.py', 'sequential.py', 'sweep_anchored.py', 'sequential_anchors.py', 'monotone.py', 'profile_planning.py', 'adaptive_endpoint.py', 'characterize.py', 'propagate.py']
     return digest({name: sha256(files('vlac').joinpath(name).read_bytes().replace(b'\r\n', b'\n')).hexdigest()

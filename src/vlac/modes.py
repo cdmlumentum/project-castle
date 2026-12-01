@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import numpy as np
+from .numerical_policies import coupling_root, PRINCIPAL_ROOT
 
 
 class InvalidModeError(RuntimeError):
@@ -179,6 +180,7 @@ def extract_coupling(
     beta_minus: complex,
     *,
     previous_kappa: complex | None = None,
+    branch_policy: str = PRINCIPAL_ROOT,
     kappa_profile_check: float = float("nan"),
     overlap_upper_lower: float = float("nan"),
     min_mode_overlap: float = 1.0,
@@ -190,24 +192,13 @@ def extract_coupling(
     guide 1; the lower guide is guide 2. beta_plus/minus are ordered by real
     propagation constant, so delta_pm=(beta_plus-beta_minus)/2 is nonnegative
     in its real part. kappa is the principal square root of delta_pm^2-delta_12^2,
-    phase-followed against the previous z/lambda sample when available.
+    on the named branch. Historical continuation is explicit, not inferred.
     """
     delta_beta = beta_upper - beta_lower
     delta_12 = delta_beta / 2
     delta_pm = (beta_plus - beta_minus) / 2
     kappa_squared = delta_pm**2 - delta_12**2
-    kappa = complex(np.sqrt(kappa_squared + 0j))
-    if previous_kappa is not None and abs(-kappa - previous_kappa) < abs(
-        kappa - previous_kappa
-    ):
-        kappa = -kappa
-    elif previous_kappa is None:
-        # Fix the initial gauge with nonnegative real part, then nonnegative
-        # imaginary part if the real part is indistinguishable from zero.
-        if kappa.real < -1e-12 or (
-            abs(kappa.real) <= 1e-12 and kappa.imag < 0
-        ):
-            kappa = -kappa
+    kappa = coupling_root(kappa_squared, previous_kappa, branch_policy)
     flag = "ok"
     scale = max(abs(delta_pm) ** 2, abs(delta_12) ** 2, 1.0)
     if kappa_squared.real < -1e-8 * scale and abs(kappa_squared.imag) < 1e-8 * scale:

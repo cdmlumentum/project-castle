@@ -3,6 +3,11 @@
 The default wavelength policy is now [single_wavelength_v1 at 1310 nm](single-wavelength.md).
 Historical explicit band configs retain their two-edge behavior.
 
+Version 0.30.0 standard configs also select the [positive coupling root and
+midpoint-signed offsets](positive-root-signed-offsets.md): negative offsets before
+the midpoint, zero at the midpoint, and positive afterward. Historical policies
+remain explicit alternatives; the 0.55 tracking gate is unchanged.
+
 The default configs now select the named `retained_slabs_v1` isolated reference:
 both slabs remain and only the other ridge is removed. Lower endpoint modes are
 computed separately by liquid state. Historical handoffs require matching

@@ -57,6 +57,8 @@ def _profile_coefficients(
     guarded = config.solver.tracking_method == 'guarded_translation_v1'
     w_profile = profile_from_values(d.length_m, w_control_m, anchor_z_m)
     dc_profile = profile_from_values(d.length_m, d_control_m, anchor_z_m)
+    from .numerical_policies import validate_offset_profile
+    validate_offset_profile(config, dc_profile)
     liquid = bank.liquid_cross if state == "cross" else bank.liquid_bar
     all_coeffs: list[list[Coefficients]] = []
     previous_lambda_references: list[ModeReference | None] = [None] * len(z_m)
@@ -165,6 +167,9 @@ def evaluate_design_profiles(
     progress=None,
     anchor_z_m=None,
 ) -> list[list[Coefficients]]:
+    # Enforce before a backend's completed-grid cache can satisfy the request.
+    from .numerical_policies import validate_offset_profile
+    validate_offset_profile(config, profile_from_values(config.device.length_m,d_control_m,anchor_z_m))
     if hasattr(backend, "evaluate_profile_grid"):
         return backend.evaluate_profile_grid(
             config, bank, endpoint, w_control_m, d_control_m, z_m, wavelengths_m,

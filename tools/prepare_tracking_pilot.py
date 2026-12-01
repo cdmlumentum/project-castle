@@ -27,6 +27,8 @@ def main():
     cfg.solver.endpoint_domain_policy='warn_exploratory'
     cfg.optimizer.method=args.method
     cfg.optimizer.target_policy='fixed_ratio_blackman_v1'
+    # This explicitly historical Powell pilot cannot pin a PCHIP midpoint knot.
+    cfg.optimizer.offset_policy='unrestricted_v1'
     cfg.optimizer.requested_kappa_over_delta=.5
     cfg.optimizer.max_function_evaluations_per_grid=6
     cfg.optimizer.max_grid_refinements=0
@@ -43,6 +45,7 @@ def main():
     write_json(out/'pilot_plan.json',{
         'method':args.method+' + guarded_translation_v1',
         'target_policy':cfg.optimizer.target_policy,
+        'offset_policy':cfg.optimizer.offset_policy,
         'baseline_configuration':str(args.baseline.resolve()),
         'max_seconds':2700,'max_fresh_fde_solves':120,'max_objective_evaluations':6,
         'midpoint_validation':'independent z midpoints at endpoint wavelengths only; unchanged configured tolerance',

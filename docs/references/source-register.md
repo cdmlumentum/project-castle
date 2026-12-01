@@ -1,5 +1,19 @@
 # Simulation source register
 
+## Positive-root and signed-offset policies (2026-12-01)
+
+- User-directed `principal_positive_root_v1` and `midpoint_signed_offset_v1` are
+  named project alternatives. REF-002 equations (4)-(7) give the nonnegative
+  Blackman target and squared splitting extraction; complex-root selection and
+  signed-midpoint geometry are explicit implementation policies, not a new
+  physical validation claim. See [method](../methods/positive-root-signed-offsets.md).
+- [Ansys tracking guidance](https://optics.ansys.com/hc/en-us/articles/1500006158142-How-to-track-a-specific-mode-profile-for-variable-structure-dimensions)
+  supports small-step overlap tracking. Existing 0.55 acceptance and bounded
+  recovery remain; the offset-sign rule alone does not guarantee tracking.
+- [SciPy PCHIP](https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.PchipInterpolator.html)
+  documents monotonicity preservation and no overshoot. Strictly signed monotone
+  anchors with one midpoint zero establish the signs between geometry knots.
+
 Record every reference used to make a workflow, model, data, or validation decision. Use a relative link for files in this project and a durable URL or access location for material stored elsewhere.
 
 | ID | Source and owner | Version or date | Location | Relevance to workflow | Status |

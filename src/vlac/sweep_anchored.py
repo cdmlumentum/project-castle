@@ -19,6 +19,8 @@ from .provenance import checkpoint_identity
 from .block_io import endpoint_data
 from .profile_planning import ProfilePlanner
 from .targets import FEASIBLE, specification, coupling_scale, notify
+from .numerical_policies import (offset_mask, validate_offset_profile, require_principal_coefficients,
+                                 SIGNED_OFFSETS)
 
 METHOD = 'sweep_anchored_v1'
 
@@ -137,7 +139,8 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
     state=checkpoint.load() if checkpoint is not None and config.execution.resume else None
     if state is None:
         initial_z = np.linspace(0,d.length_m,d.z_samples_initial)
-        if capacity_policy: initial_z = np.unique(np.r_[initial_z,d.length_m/2])
+        if capacity_policy or o.offset_policy == SIGNED_OFFSETS:
+            initial_z = np.unique(np.r_[initial_z,d.length_m/2])
         state={'width_tables':{},'rows':{},'history':[],'grid_history':[], 'refinement':0,
                'z':initial_z,
                'nw':o.sweep_width_samples,'nd':o.sweep_offset_samples}
@@ -214,11 +217,14 @@ def optimize_sweep(backend,config,bank,endpoint,*,progress=None,checkpoint_dir=N
             capacity_check['frozen_target_within_sampled_capacity'] = bool(
                 kappa_scale <= capacity_check['capacity_rad_per_m']*(1+d.grid_convergence_rtol))
         interpolated=np.array([interpolate_samples(offsets,row,offset_candidates) for row in rows])
+        require_principal_coefficients(rows, config)
         costs=np.max(abs(interpolated-target_kappa[:,None,None]),axis=1)/kappa_scale
         costs[~np.isfinite(costs)]=np.inf
+        costs=np.where(offset_mask(config,z,offset_candidates),costs,np.inf)
         di=monotone_path(costs,offset_candidates,z,o.maximum_slope_m_per_m)
         offset_anchors=offset_candidates[di]
         wp,dp=(AnchoredProfile(d.length_m,z,v) for v in (width_anchors,offset_anchors))
+        validate_offset_profile(config,dp)
         if _check_fabrication_constraints(config,wp,dp):
             raise ValueError('Sweep anchor interpolation violates configured slope/curvature limits.')
         note('Checking selected anchors and longitudinal midpoints with direct FDE coefficients.')
