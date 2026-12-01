@@ -15,7 +15,8 @@ for every wavelength and actual liquid index.
 ## Sampling and fitting
 
 1. After freezing widths, solve the midpoint at exactly zero offset first.
-   The endpoint rows contain only their exact -8/+8 um offsets. Before the
+   The endpoint rows contain only their exact configured offsets (-5/+5 um
+   in the standard 1310 nm configs since v0.31.1). Before the
    midpoint, sample only negative offsets; afterward, only positive offsets.
    No forbidden offset is solved as a lookup or tracking bridge.
 2. Seed each other permitted half-interval with five directly solved points,
@@ -23,7 +24,8 @@ for every wavelength and actual liquid index.
    open at zero. Their nearest-zero sample is one finest configured candidate
    spacing from zero: total offset span divided by
    (sweep_samples_max-1)*sweep_interpolation_subdivisions. At standard settings
-   this is 31.25 nm; very narrow asymmetric intervals clamp it inside their
+   this is 19.53125 nm for -5/+5 um endpoints (31.25 nm for -8/+8 um);
+   very narrow asymmetric intervals clamp it inside their
    own seed spacing. Ordinary seeds reuse exact historical lattice coordinates
    where possible. This resolution is explicit sampling policy, not a
    fabricated infinitesimal sign or a claim that zero is permitted off-midpoint.
@@ -62,7 +64,8 @@ runtime speedup is claimed.
 Sampling policy and controls enter Block 2+ compatibility signatures. Sparse
 direct masks, coordinates, predictions and capacity witnesses are validated
 when loading the existing versioned handoff. A historical full-row handoff
-cannot be relabeled as adaptive. Block 1 physics identity is unchanged.
+cannot be relabeled as adaptive. The sampling algorithm alone does not change
+Block 1 physics identity; the v0.31.1 endpoint setting change does.
 Workflow checkpoints receive a new identity; unchanged native raw FDE keys
 remain reusable. Completed sparse rows and profile grids are checkpointed.
 Refinement rounds commit atomically so interruption cannot silently grant

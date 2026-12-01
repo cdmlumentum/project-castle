@@ -1,5 +1,10 @@
 # Native MODE development and execution
 
+Version 0.31.1 standard 1310 nm configs use -5/+5 µm endpoint offsets and
+5e-4 effective-index consistency tolerance. Domain bounds and mesh settings
+are preserved. A matching Block 1 handoff is required; see
+[endpoint settings](endpoint-settings.md).
+
 Version 0.31.0 standard configs use [adaptive permitted-offset coupling
 lookup](adaptive-kappa.md), retaining the 17 frozen geometry anchors and 33+
 direct longitudinal checks. Historical full rows remain explicit and omitted-field

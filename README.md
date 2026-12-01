@@ -1,5 +1,11 @@
 # Vertical liquid-controlled adiabatic coupler workflow
 
+Version 0.31.1 standard 1310 nm configs fix the lateral endpoint offsets at
+**-5/+5 µm** and use **5e-4** for effective-index consistency
+(`solver.domain_convergence_neff_tolerance`), as requested on December 1.
+The 26 µm full domain and 2e-5 mesh tolerance remain unchanged.
+See [endpoint settings and compatibility](docs/methods/endpoint-settings.md).
+
 Version 0.31.0 standard configs use [adaptive permitted-offset coupling
 lookup](docs/methods/adaptive-kappa.md). It starts with 73 coupling lookup slots
 per wavelength instead of 289, refines near sampled peaks and target brackets,
@@ -119,7 +125,7 @@ Choose one input flag per invocation. Without one, `run` resumes compatible comp
 
   Cross-state targets are Delta_beta_target=-Delta_beta_max*cos(theta) and kappa_target=0.5*Delta_beta_max*sin(theta).
 - Endpoint search evaluates input/output × cross/bar at the configured design wavelength(s). Only the historical band-edge policy assumes its endpoint worst case occurs at a bound. It holds h_gap=1.0 µm and shared h_rib=175 nm fixed, and refines only the two upper-guide endpoint widths. Those widths are then fixed in the spline optimization.
-- Longitudinal w1 and d_c2c are open-clamped cubic B-splines whose bounded coefficients are the control values. Offset endpoints are exactly -8 µm and +8 µm. Optional slope and curvature limits are null by default; no process-specific limits are invented.
+- Joint-Powell alternatives use open-clamped cubic B-splines whose bounded coefficients are the control values; the standard sequential method uses 17 PCHIP geometry anchors. Offset endpoints are fixed by the configuration (-5/+5 µm in the standard 1310 nm configs). Optional slope and curvature limits are null by default; no process-specific limits are invented.
 
 ## Geometry assumptions that need confirmation
 

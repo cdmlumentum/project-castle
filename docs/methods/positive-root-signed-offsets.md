@@ -36,8 +36,10 @@ d(L/2) = 0
 d(z) > 0       for L/2 < z <= L
 ```
 
-The fixed -8/+8 um endpoints, 17 uniform geometry anchors, frozen width stage and
-PCHIP geometry remain. The midpoint is an exact zero anchor. No left/right mirror
+Endpoint offsets are fixed by the configuration (-5/+5 um in the standard
+1310 nm configs since v0.31.1; -8/+8 um in the original v0.30.0 trial).
+The 17 uniform geometry anchors, frozen width stage and PCHIP geometry remain.
+The midpoint is an exact zero anchor. No left/right mirror
 symmetry is imposed. Monotone PCHIP plus strictly signed anchors establishes the
 signs over the continuous intervals, without clipping a fitted curve afterward.
 

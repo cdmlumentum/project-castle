@@ -99,7 +99,7 @@ class PositiveSignedPolicies(unittest.TestCase):
     def test_capacity_peak_refinement_uses_the_permitted_midpoint(self):
         c=self.config();c.optimizer.capacity_max_refinements=0
         z=np.linspace(0,c.device.length_m,5);widths=np.linspace(1.1e-6,1.8e-6,5)
-        offsets=np.array([-8.,-4.,0.,4.,8.])*1e-6
+        offsets=np.linspace(c.geometry.d_c2c_input_m,c.geometry.d_c2c_output_m,5)
         def row(width,points):return np.array([[1,8,10,100,1]],complex),0
         _,_,_,report=measure(c,widths,z,offsets,[1.31e-6],row)
         self.assertEqual(report['midpoint_peak_offset_m'],0)
@@ -110,7 +110,7 @@ class PositiveSignedPolicies(unittest.TestCase):
 
     def test_capacity_witness_and_continuous_geometry_obey_strict_half_signs(self):
         c=self.config();z=np.linspace(0,c.device.length_m,5)
-        offsets=np.array([-8.,-4.,0.,4.,8.])*1e-6
+        offsets=np.linspace(c.geometry.d_c2c_input_m,c.geometry.d_c2c_output_m,5)
         rows=np.ones((5,1,5),complex)*10
         evidence=capacity_path(rows,offsets,z,c)
         selected=np.asarray(evidence['capacity_witness_offset_m'])
@@ -127,11 +127,14 @@ class PositiveSignedPolicies(unittest.TestCase):
 
     def test_early_crossing_zero_plateau_and_missing_midpoint_are_rejected(self):
         c=self.config();L=c.device.length_m;z=np.linspace(0,L,5)
-        for points in ([-8,1,2,4,8],[-8,0,0,4,8],[-8,-4,.1,4,8]):
+        valid=np.linspace(c.geometry.d_c2c_input_m,c.geometry.d_c2c_output_m,5)
+        for index,value in ((1,valid[3]),(1,0.),(2,valid[3]/10)):
+            points=valid.copy();points[index]=value
             with self.assertRaisesRegex(ValueError,'signed-offset'):
-                validate_offset_profile(c,AnchoredProfile(L,z,np.asarray(points)*1e-6))
+                validate_offset_profile(c,AnchoredProfile(L,z,points))
         with self.assertRaisesRegex(ValueError,'exact midpoint'):
-            validate_offset_profile(c,AnchoredProfile(L,[0,L*.4,L],[-8e-6,-1e-6,8e-6]))
+            validate_offset_profile(c,AnchoredProfile(L,[0,L*.4,L],
+                [c.geometry.d_c2c_input_m,-1e-6,c.geometry.d_c2c_output_m]))
 
     def test_new_policies_complete_mandatory_synthetic_stages_and_reject_tampering(self):
         fixture=fixtures.SequentialAnchorTests();fixture.setUp()
