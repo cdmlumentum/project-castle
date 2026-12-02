@@ -11,14 +11,14 @@ from .config import load_config
 from .endpoint import EndpointSearchResult
 from .endpoint_constraints import endpoint_constraint_report
 from .endpoint_diagnostics import plot_endpoint_betas, export_mode_profiles, profile_packet
-from .geometry import make_geometry, rectangles_for_cross_section
+from .geometry import make_geometry, rectangles_for_cross_section, component_enabled
 from .materials import build_material_bank, material_report
 from .progress import ProgressReporter
 from .runtime import output_attempt
 from .spectral import design_wavelengths
 
 
-def plot_input_upper_modes(output, profiles, width_m):
+def plot_input_upper_modes(output, profiles, width_m, isolated_reference='retained_slabs_v1'):
     """Show both states without a fresh solve; retain the full field of view."""
     import matplotlib.pyplot as plt
     from matplotlib.patches import Rectangle
@@ -33,11 +33,13 @@ def plot_input_upper_modes(output, profiles, width_m):
             intensity /= max(float(intensity.max()),1e-300)
             xc=g['d_c2c_m']*1e6
             upper_y=(g['h_wg_m']+g['h_gap_m'])*1e6
+            outlines=[(upper_y,g['h_rib_m']*1e6,x[-1]-x[0],0),
+                (upper_y+g['h_rib_m']*1e6,(g['h_wg_m']-g['h_rib_m'])*1e6,width_m*1e6,xc)]
+            if component_enabled('lower_slab',True,False,isolated_reference):
+                outlines.insert(0,(0,g['h_rib_m']*1e6,x[-1]-x[0],0))
             for col,ax in enumerate(axes[row]):
                 image=ax.pcolormesh(x,y,intensity.T,shading='auto',cmap='inferno',vmin=0,vmax=1,rasterized=True)
-                for bottom,height,width,center in [(0,g['h_rib_m']*1e6,x[-1]-x[0],0),
-                        (upper_y,g['h_rib_m']*1e6,x[-1]-x[0],0),
-                        (upper_y+g['h_rib_m']*1e6,(g['h_wg_m']-g['h_rib_m'])*1e6,width_m*1e6,xc)]:
+                for bottom,height,width,center in outlines:
                     ax.add_patch(Rectangle((center-width/2,bottom),width,height,
                         fill=False,edgecolor='#7ce7ff',linewidth=.9))
                 ax.axhline(-g['box_thickness_m']*1e6,color='white',ls='--',lw=.7)
@@ -120,7 +122,7 @@ def run(config, output, input_width_m, output_width_m, *, backend_factory=None):
             constraints = endpoint_constraint_report(records,config.endpoint_search)
             plot_endpoint_betas(out,config,endpoint)
             profile_index = export_mode_profiles(out,profiles,endpoint)
-            plot_input_upper_modes(out,profiles,input_width_m)
+            plot_input_upper_modes(out,profiles,input_width_m,config.solver.isolated_reference)
             from .export import _write_csv
             _write_csv(out/'endpoint_detunings.csv',list(records[0]),records)
             report = {'format':'vlac_fixed_endpoint_betas_v1','schema_version':1,'status':'complete',
