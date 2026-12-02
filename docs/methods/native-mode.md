@@ -12,6 +12,9 @@ For the subsequent 0.6 um gap comparison with the same width bounds and
 numerical domain, use `config/native_1310_gap0600.json`; see
 [geometry and study scope](1310-gap0600.md).
 
+For the 0.7 um comparison with those same settings, use
+`config/native_1310_gap0700.json`; see [geometry and scope](1310-gap0700.md).
+
 Version 0.31.1 standard 1310 nm configs use -5/+5 µm endpoint offsets and
 5e-4 effective-index consistency tolerance. Domain bounds and mesh settings
 are preserved. A matching Block 1 handoff is required; see
