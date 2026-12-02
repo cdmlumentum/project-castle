@@ -159,14 +159,39 @@ class LiquidIndex:
 
 @dataclass
 class MaterialBank:
-    silica: MalitsonSilica
-    silicon: TabulatedSilicon
-    sin: LukeSiliconNitride
+    silica: MaterialModel
+    silicon: MaterialModel
+    sin: MaterialModel
     liquid_cross: LiquidIndex
     liquid_bar: LiquidIndex
+    spacer: MaterialModel | None = None
+    substrate_present: bool = False
+
+
+@dataclass
+class ConstantReferenceIndex(MaterialModel):
+    """Nondispersive fitting carrier for the explicitly single-1550-nm profile."""
+    name: str
+    n: float
+    wavelength_range_m: tuple[float, float]
+
+    def index(self, wavelength_m):
+        wavelength = np.asarray(wavelength_m, dtype=float)
+        self.validate_range(wavelength)
+        result = np.full(wavelength.shape, complex(self.n), dtype=complex)
+        return complex(result) if result.ndim == 0 else result
 
 
 def build_material_bank(config: WorkflowConfig) -> MaterialBank:
+    from .paper_reference import PAPER_STACK, BOTTOM_OXIDE, SPACER_OXIDE, NITRIDE, SUBSTRATE, SUBSTRATE_INDEX
+    if config.geometry.stack_model == PAPER_STACK:
+        support = (config.device.wavelength_min_m, config.device.wavelength_max_m)
+        return MaterialBank(
+            silica=ConstantReferenceIndex(BOTTOM_OXIDE,1.44,support),
+            silicon=ConstantReferenceIndex(SUBSTRATE,SUBSTRATE_INDEX,support),
+            sin=ConstantReferenceIndex(NITRIDE,1.90,support),
+            liquid_cross=LiquidIndex(1.55),liquid_bar=LiquidIndex(1.37),
+            spacer=ConstantReferenceIndex(SPACER_OXIDE,1.47,support),substrate_present=True)
     si_csv = config.resolved_path(config.materials.silicon_data_csv)
     if si_csv is None or not si_csv.exists():
         raise FileNotFoundError(f"Green 2008 silicon CSV not found: {si_csv}")
@@ -213,7 +238,7 @@ def material_report(bank: MaterialBank, wavelengths_m: np.ndarray) -> dict:
         values = np.asarray(material.index(wavelengths_m), dtype=complex)
         report[name] = {
             "model": material.name,
-            "mode_used_in_fde": name != "silicon",
+            "mode_used_in_fde": name != "silicon" or bank.substrate_present,
             "wavelength_range_nm": [
                 material.wavelength_range_m[0] * 1e9,
                 material.wavelength_range_m[1] * 1e9,
@@ -221,6 +246,13 @@ def material_report(bank: MaterialBank, wavelengths_m: np.ndarray) -> dict:
             "n_at_sampled_wavelengths": values.real.tolist(),
             "k_at_sampled_wavelengths": values.imag.tolist(),
         }
+    if bank.spacer is not None:
+        report['interlayer_oxide'] = {'model':bank.spacer.name,'mode_used_in_fde':True,
+            'n_at_sampled_wavelengths':np.asarray(bank.spacer.index(wavelengths_m)).real.tolist(),
+            'k_at_sampled_wavelengths':np.asarray(bank.spacer.index(wavelengths_m)).imag.tolist(),
+            'scope':'1550 nm anchor; constant fitting carrier, not measured dispersion'}
+        report['reference_scope'] = {'design_wavelength_m':1.55e-6,'temperature_k':298.15,
+            'note':'Paper film/liquid anchors; installed Palik silicon anchor; no broadband or thermal prediction.'}
     for name, model in (
         ("liquid_cross", bank.liquid_cross),
         ("liquid_bar", bank.liquid_bar),

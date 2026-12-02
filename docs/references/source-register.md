@@ -1,5 +1,16 @@
 # Simulation source register
 
+## Paper-reference single-point reconstruction (2026-12-02)
+
+- REF-004 sections 2-4, figures 1 and 4 supply the 1550 nm film/liquid index
+  anchors and physical stack for `paper_vertical_1550_v1`.
+- Silicon substrate n=3.4763795526495227, k=0 at 1550 nm was read from installed
+  MODE v221 `Si (Silicon) - Palik` using the documented `getindex` command.
+  Its substrate index is an explicit modelling assumption, not a number
+  reported by REF-004. No new material dispersion or thermal data are claimed.
+- See [the method and scope](../methods/paper-reference-1550.md). The direct
+  0.9/1.6 um endpoint illustration is not a fresh endpoint optimization.
+
 ## Adaptive permitted-offset lookup (2026-12-01)
 
 - REF-002 equations (5)-(7) and REF-004 remain the optical extraction/device

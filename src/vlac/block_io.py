@@ -53,6 +53,8 @@ def write_json(path, value):
 
 def physics_signature(config, block):
     raw = config.as_dict()
+    from .paper_reference import geometry_signature
+    raw['geometry'] = geometry_signature(raw['geometry'])
     material = {k:v for k,v in raw['materials'].items() if not k.startswith('silicon_') and k!='sin_index_sensitivity_offsets'}
     for key in ('liquid_dispersion_csv','sin_extinction_csv'):
         path = config.resolved_path(material[key])
@@ -413,10 +415,11 @@ def source_record(artifact):
 
 def geometry_data(config, endpoint, solution):
     """Frozen controls are independent of optimization/characterization grids."""
+    from .paper_reference import geometry_signature
     value = {'schema_version': 1, 'units': 'SI', 'length_m': config.device.length_m,
              'w1_control_m': clean(solution.w1_control_m), 'd_c2c_control_m': clean(solution.d_c2c_control_m),
              'h_gap_m': endpoint.h_gap_m, 'h_rib_m': endpoint.h_rib_m,
-             'geometry': clean(config.as_dict()['geometry'])}
+             'geometry': clean(geometry_signature(config.as_dict()['geometry']))}
     if solution.anchor_z_m is not None:
         value.update(schema_version=2, profile_kind=solution.profile_kind, anchor_z_m=clean(solution.anchor_z_m))
     if config.optimizer.offset_policy != 'unrestricted_v1':

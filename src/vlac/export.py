@@ -407,6 +407,13 @@ def export_run(
             "Luke et al., Opt. Lett. 40, 4823-4826 (2015), DOI 10.1364/OL.40.004823",
         ],
     }
+    if bank.substrate_present:
+        metadata['material_assumptions'].update(
+            silicon='Silicon substrate present below 3 um bottom oxide; installed MODE v221 Palik 1550 nm anchor.',
+            sin='Dheer2018 n=1.90 at 1550 nm; single-point reconstruction, not measured dispersion.',
+            silica='Separate bottom oxide n=1.44 and spacer oxide n=1.47 at 1550 nm.',
+            temperature='Reference condition 25 C; no thermo-optic model or temperature sweep.')
+        metadata['source_references'].append('Dheer et al., Optics Express 26, 19877-19884 (2018), DOI 10.1364/OE.26.019877')
     (out / "metadata.json").write_text(
         json.dumps(metadata, indent=2, default=_json_default) + "\n",
         encoding="utf-8",

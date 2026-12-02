@@ -74,7 +74,7 @@ def plot_endpoint_betas(output, config, endpoint):
                 delta = row["delta_beta_real_rad_per_m"]*1e-6
                 ax.annotate(f"$\\Delta\\beta_{{\\mathrm{{{state},{'in' if end == 'input' else 'out'}}}}}$\n{delta:+.5f}",
                             (x+offset+dx, (upper_beta+lower_beta)/2),
-                            xytext=(x+offset+dx+(-.02 if end == 'input' else .02)*length, label_y[state]),
+                            xytext=(x-.12*length if end == 'input' else x+offset+dx+.02*length, label_y[state]),
                             annotation_clip=False,
                             ha=align, va="center", fontsize=9,
                             bbox={"facecolor": "white", "edgecolor": "none", "alpha": .85, "pad": 1})

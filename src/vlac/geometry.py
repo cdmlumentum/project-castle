@@ -20,6 +20,7 @@ class CrossSectionGeometry:
     box_thickness_m: float
     state: str
     liquid_index: float
+    stack_model: str = 'oxide_halfspace_v23'
 
     @property
     def lower_bottom_y_m(self) -> float:
@@ -89,6 +90,7 @@ def make_geometry(
         box_thickness_m=config.box_thickness_m,
         state=state,
         liquid_index=liquid_index,
+        stack_model=config.stack_model,
     )
 
 
@@ -123,10 +125,19 @@ def rectangles_for_cross_section(
         ),
     ]
 
+    from .paper_reference import PAPER_STACK, BOTTOM_OXIDE, SPACER_OXIDE, NITRIDE, SUBSTRATE
+    paper = geometry.stack_model == PAPER_STACK
+    nitride = NITRIDE if paper else 'Si3N4_Luke_2015_provisional'
+    if paper:
+        rects[0:1] = [
+            Rectangle('silicon_substrate',SUBSTRATE,0.,(y_min_m-geometry.box_thickness_m)/2,
+                      x_span_m,-geometry.box_thickness_m-y_min_m),
+            Rectangle('bottom_oxide',BOTTOM_OXIDE,0.,-geometry.box_thickness_m/2,x_span_m,geometry.box_thickness_m),
+            Rectangle('spacer_oxide',SPACER_OXIDE,0.,geometry.upper_bottom_y_m/2,x_span_m,geometry.upper_bottom_y_m)]
     if geometry.h_rib_m > 0:
         rects.append(
             Rectangle(
-                "lower_slab", "Si3N4_Luke_2015_provisional",
+                "lower_slab", nitride,
                 0.0, geometry.h_rib_m / 2,
                 x_span_m,
                 geometry.h_rib_m,
@@ -134,7 +145,7 @@ def rectangles_for_cross_section(
         )
         rects.append(
             Rectangle(
-                "upper_slab", "Si3N4_Luke_2015_provisional",
+                "upper_slab", nitride,
                 0.0, geometry.upper_bottom_y_m + geometry.h_rib_m / 2,
                 x_span_m,
                 geometry.h_rib_m,
@@ -145,12 +156,12 @@ def rectangles_for_cross_section(
     rects.extend(
         [
             Rectangle(
-                "lower_ridge", "Si3N4_Luke_2015_provisional",
+                "lower_ridge", nitride,
                 0.0, geometry.h_rib_m + ridge_height / 2,
                 geometry.w2_m, ridge_height,
             ),
             Rectangle(
-                "upper_ridge", "Si3N4_Luke_2015_provisional",
+                "upper_ridge", nitride,
                 geometry.d_c2c_m,
                 geometry.upper_bottom_y_m + geometry.h_rib_m + ridge_height / 2,
                 geometry.w1_m, ridge_height,

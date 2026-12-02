@@ -98,13 +98,25 @@ function vlac_raw(cfg,geometry,wavelength,upper_enabled,lower_enabled,compact) {
             mesh_name="vlac_local_"+num2str(old_mesh);
             if (getnamednumber(mesh_name)>0) { select(mesh_name); delete; }
         }
+        paper=0; if (isfield(cfg,"paper_reference")) { paper=cfg.paper_reference; }
         silica="SiO2_Malitson_1965"; nitride="Si3N4_Luke_2015_provisional";
+        if (paper) { silica="VLAC_Paper1550_BottomOxide"; nitride="VLAC_Paper1550_SiN"; }
         if (!materialexists(silica)) { vlac_material(silica,cfg.silica_table,cfg.material_fit_max_coefficients); }
         if (!materialexists(nitride)) { vlac_material(nitride,cfg.sin_table,cfg.material_fit_max_coefficients); }
         liquid_table=cfg.silica_table;
         liquid_table(:,2)=geometry.liquid_index^2;
         liquid=vlac_material("VLAC_NATIVE_Liquid",liquid_table,cfg.material_fit_max_coefficients);
-        vlac_rectangle("buried_oxide_and_gap",silica,0,(ymin+upper_y)/2,xspan,upper_y-ymin,1);
+        if (paper) {
+            spacer="VLAC_Paper1550_SpacerOxide"; substrate="VLAC_Paper1550_Si_Palik_v221_anchor";
+            if (!materialexists(spacer)) { vlac_material(spacer,cfg.spacer_table,cfg.material_fit_max_coefficients); }
+            if (!materialexists(substrate)) { vlac_material(substrate,cfg.silicon_table,cfg.material_fit_max_coefficients); }
+            box=geometry.box_thickness_m;
+            vlac_rectangle("silicon_substrate",substrate,0,(ymin-box)/2,xspan,-box-ymin,1);
+            vlac_rectangle("bottom_oxide",silica,0,-box/2,xspan,box,1);
+            vlac_rectangle("spacer_oxide",spacer,0,upper_y/2,xspan,upper_y,1);
+        } else {
+            vlac_rectangle("buried_oxide_and_gap",silica,0,(ymin+upper_y)/2,xspan,upper_y-ymin,1);
+        }
         vlac_rectangle("upper_liquid_cladding",liquid,0,(upper_y+ymax)/2,xspan,ymax-upper_y,1);
         if (geometry.h_rib_m>0) {
             vlac_rectangle("lower_slab",nitride,0,geometry.h_rib_m/2,xspan,geometry.h_rib_m,vlac_component_enabled(cfg,"lower_slab",upper_enabled,lower_enabled));
@@ -148,6 +160,16 @@ function vlac_raw(cfg,geometry,wavelength,upper_enabled,lower_enabled,compact) {
         setanalysis("wavelength",wavelength);
         setanalysis("number of trial modes",cfg.number_of_trial_modes);
         setanalysis("search","near n"); setanalysis("use max index",1);
+        if (paper) {
+            search_n=1.6;
+            if (upper_enabled & !lower_enabled) {
+                fraction=(geometry.w1_m-0.9e-6)/0.7e-6;
+                fraction=min([1,max([0,fraction])]);
+                search_n=1.6+0.05*fraction;
+                if (geometry.liquid_index<1.5) { search_n=1.55+0.05*fraction; }
+            }
+            setanalysis("use max index",0); setanalysis("n",search_n);
+        }
         findmodes;
         result.attempts=attempt;
         count=nummodes;

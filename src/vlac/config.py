@@ -37,6 +37,7 @@ class DeviceConfig:
 
 @dataclass
 class GeometryConfig:
+    stack_model: str = 'oxide_halfspace_v23'
     w1_min_m: float = 0.3e-6
     w1_max_m: float = 2.0e-6
     w1_lower_m: float = 2.0e-6
@@ -333,7 +334,21 @@ class WorkflowConfig:
             raise ValueError("solver.endpoint_compact_x must be true or false.")
         if m.liquid_bar_n <= 0 or m.liquid_cross_n <= 0:
             raise ValueError("Liquid refractive indices must be positive.")
-        if abs(m.temperature_k - 300.0) > 1e-9:
+        from .paper_reference import LEGACY_STACK, PAPER_STACK, PAPER_WAVELENGTH_M, PAPER_TEMPERATURE_K
+        if g.stack_model not in {LEGACY_STACK, PAPER_STACK}:
+            raise ValueError('Unknown geometry.stack_model')
+        if g.stack_model == PAPER_STACK:
+            if (d.wavelength_policy != 'single_wavelength_v1'
+                    or abs(d.target_wavelength_m-PAPER_WAVELENGTH_M)>1e-15
+                    or not d.wavelength_min_m <= PAPER_WAVELENGTH_M <= d.wavelength_max_m):
+                raise ValueError('paper_vertical_1550_v1 supports only the single 1550 nm design point; fit bounds must include it.')
+            if abs(m.temperature_k-PAPER_TEMPERATURE_K)>1e-9:
+                raise ValueError('paper_vertical_1550_v1 is a fixed 25 C reference; no thermo-optic model is supplied.')
+            if (m.sin_absolute_index_offset != 0 or m.sin_extinction_csv is not None
+                    or m.liquid_dispersion_csv is not None or m.sin_index_sensitivity_offsets
+                    or m.liquid_cross_n != 1.55 or m.liquid_bar_n != 1.37):
+                raise ValueError('The paper reference uses its fixed film/liquid index anchors; modified materials require a named alternative.')
+        elif abs(m.temperature_k - 300.0) > 1e-9:
             raise ValueError(
                 "The selected Green silicon table is at 300 K; use a different "
                 "model implementation before changing temperature_k."
@@ -525,6 +540,8 @@ class WorkflowConfig:
     def as_dict(self) -> dict[str, Any]:
         values = asdict(self)
         values.pop("project_root", None)
+        from .paper_reference import geometry_signature
+        values['geometry'] = geometry_signature(values['geometry'])
         return values
 
 

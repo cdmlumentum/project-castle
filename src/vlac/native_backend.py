@@ -151,6 +151,11 @@ class NativeLumapiBackend(LumapiBackend):
                          "box_thickness_m": cfg.geometry.box_thickness_m, "state": "cross",
                          "liquid_index": cfg.materials.liquid_cross_n},
         }
+        from .paper_reference import PAPER_STACK
+        if cfg.geometry.stack_model == PAPER_STACK:
+            payload.update(paper_reference=1.,
+                spacer_table=material_samples(bank.spacer,wavelengths).astype(complex),
+                silicon_table=material_samples(bank.silicon,wavelengths).astype(complex))
         if cfg.solver.calibration:
             from .block0 import certified_profile
             payload['full_profile'] = certified_profile(cfg, 'coupled').native()

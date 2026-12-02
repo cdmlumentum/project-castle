@@ -417,10 +417,13 @@ class LumapiBackend:
         liquid_name = "VLAC_Liquid_" + stable_key({"n": float(liquid_index)})[:12]
         wavelengths = self._wavelength_samples_for_materials()
         models = (
-            ("SiO2_Malitson_1965", lambda: material_samples(self.bank.silica, wavelengths)),
-            ("Si3N4_Luke_2015_provisional", lambda: material_samples(self.bank.sin, wavelengths)),
+            (self.bank.silica.name, lambda: material_samples(self.bank.silica, wavelengths)),
+            (self.bank.sin.name, lambda: material_samples(self.bank.sin, wavelengths)),
             (liquid_name, lambda: liquid_samples(type(self.bank.liquid_cross)(liquid_index), wavelengths)),
         )
+        if self.bank.substrate_present:
+            models += ((self.bank.spacer.name, lambda: material_samples(self.bank.spacer,wavelengths)),
+                       (self.bank.silicon.name, lambda: material_samples(self.bank.silicon,wavelengths)))
         with self._timed("material_setup"):
             for index, (name, samples) in enumerate(models):
                 if name in self._installed_material_names:
@@ -570,7 +573,8 @@ class LumapiBackend:
         """Keep zero-mode/field-transfer evidence separate from infeasibility."""
         entry = {"status":status,"attempt":attempt,"wavelength_m":float(wavelength_m),
                  "include_upper":include_upper,"include_lower":include_lower,
-                 "solver_type":"2D Z normal","search":"near n","use_max_index":True,
+                 "solver_type":"2D Z normal","search":"near n",
+                 "use_max_index":self.config.geometry.stack_model == 'oxide_halfspace_v23',
                  "trial_modes":self.config.solver.number_of_trial_modes,"mesh_cells":list(cells),
                  "domain_m":[self.x_span_m,self.y_min_m,self.y_max_m],"geometry":asdict(geometry),
                  "active_rectangles":[asdict(r) for r in self._active_rectangles(geometry,include_upper,include_lower)],
@@ -649,6 +653,11 @@ class LumapiBackend:
                       'vlac_fde_properties=get;',
                       'if (findstring(vlac_fde_properties,"autoscale pml parameters")!=-1) { set("autoscale pml parameters",1); }']
             lines += mesh_override_script(profile, geometry, include_upper, include_lower)
+        from .paper_reference import PAPER_STACK, upper_search_index
+        if geometry.stack_model == PAPER_STACK:
+            # Search the SiN guide spectrum rather than the high-index substrate.
+            search_index = upper_search_index(geometry.w1_m,geometry.liquid_index) if include_upper and not include_lower else 1.6
+            lines.append(f'setanalysis("use max index",0); setanalysis("n",{search_index});')
         script = "\n".join(lines)
         debug = os.environ.get("VLAC_DUMP_FDE_SCRIPT")
         if debug:
@@ -921,6 +930,10 @@ vlac_mode_data.cards=vlac_cards;
             if path is not None and path.exists():
                 result[label] = file_digest(path)
         result['provenance'] = optical_identity(self.config)
+        from .paper_reference import PAPER_STACK
+        if self.config.geometry.stack_model == PAPER_STACK:
+            result['stack_model'] = PAPER_STACK
+            result['substrate_model'] = self.bank.silicon.name
         return result
 
     def solve_bare_modes(

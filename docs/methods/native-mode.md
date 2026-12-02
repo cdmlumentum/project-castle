@@ -1,5 +1,9 @@
 # Native MODE development and execution
 
+For the opt-in 1550 nm paper-reference material/stack model and a direct
+fixed-width endpoint beta plot, see [paper-reference-1550.md](paper-reference-1550.md).
+The existing standard configs remain unchanged.
+
 Version 0.31.1 standard 1310 nm configs use -5/+5 µm endpoint offsets and
 5e-4 effective-index consistency tolerance. Domain bounds and mesh settings
 are preserved. A matching Block 1 handoff is required; see
