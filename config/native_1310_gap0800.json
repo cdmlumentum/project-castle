@@ -13,12 +13,12 @@
   },
   "geometry": {
     "w1_min_m": 3e-07,
-    "w1_max_m": 2e-06,
-    "w1_lower_m": 2e-06,
+    "w1_max_m": 1.5e-06,
+    "w1_lower_m": 1.5e-06,
     "w1_endpoint_candidates_m": [
       3e-07,
-      1.15e-06,
-      2e-06
+      9e-07,
+      1.5e-06
     ],
     "h_wg_m": 3.5e-07,
     "h_rib_candidates_m": [
@@ -42,7 +42,7 @@
     "d_c2c_input_m": -5e-06,
     "d_c2c_output_m": 5e-06,
     "box_thickness_m": 3e-06,
-    "domain_margin_x_m": 4e-06,
+    "domain_margin_x_m": 4.25e-06,
     "domain_margin_top_m": 3.2e-06,
     "upper_and_lower_use_same_h_rib": true
   },
