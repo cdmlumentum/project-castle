@@ -99,6 +99,18 @@ These input flags are mutually exclusive. Without one, `vlac run` runs Blocks 1â
 
 `block4` and `validate-block4` never launch MODE. `run --bar-dir` likewise performs base propagation without MODE, but an explicitly configured optional SiN-index-sensitivity sweep still launches its separate FDE calculations after the base run.
 
+For cross-state propagation directly from a completed Block 2, use
+`python tools/run_vlac.py block4 --config config/native.json --profile-dir outputs/block2 --out outputs/cross_propagation`.
+This explicit `cross_state_only_v1` scope uses the same RK4 integration,
+power checks and both input launches. It retains upstream review and requires
+no MODE solves. It writes `block4_cross_result.json` in the separate versioned
+`vlac_cross_state_propagation_v1` format, alongside `block4_summary.json`,
+performance CSVs, profile diagnostics and a byte-for-byte Block 2 input under
+`input/`. It is not a two-state Block 4 handoff. The standard `--bar-dir`
+workflow and its handoff checks are unchanged. `--profile-dir` and `--bar-dir`
+are mutually exclusive; `validate-block4 --profile-dir` returns review code 3
+when integration or inherited upstream validation needs review.
+
 ## Files and compatibility
 
 Each stage publishes blockN_result.json as an atomic, versioned JSON handoff with a checksum, saved configuration, physical/numerical signature, upstream identity, validation and the complete data needed downstream. JSON coefficients preserve real and imaginary components explicitly. No pickles or solver field snapshots are loaded from these files. Optional unavailable diagnostics and infinite/undefined IL/XT values use JSON null; readable CSV exports retain nan/inf where applicable.

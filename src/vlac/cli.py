@@ -515,7 +515,12 @@ def _main(argv: list[str] | None = None) -> int:
             stage.set_defaults(block_number=number,block_validation=validation)
             stage.add_argument("--config",default=str(DEFAULT_CONFIG))
             stage.add_argument("--out",default=None,help="Output directory.")
-            stage.add_argument(flag,required=True,help="Completed upstream block directory or its blockN_result.json.")
+            if number == 4:
+                inputs = stage.add_mutually_exclusive_group(required=True)
+                inputs.add_argument('--bar-dir',help='Completed Block 3: propagate both states.')
+                inputs.add_argument('--profile-dir',help='Completed Block 2: propagate cross state only; writes block4_cross_result.json.')
+            else:
+                stage.add_argument(flag,required=True,help="Completed upstream block directory or its blockN_result.json.")
             _add_solver_runtime_args(stage)
             if number==2:
                 stage.add_argument("--complete-within-seconds",type=float,default=None,
@@ -699,9 +704,14 @@ def _main(argv: list[str] | None = None) -> int:
                 from .sequential_anchors import initial_workload
                 progress.checkpoint('required_17_anchor_work',initial_workload(config))
                 progress.note('Required work: 17 fixed geometry anchors and at least 33 direct z check locations at the configured design wavelength(s); hard-budget exhaustion is incomplete.',force=True)
-            source = getattr(args,{2:"endpoint_dir",3:"profile_dir",4:"bar_dir"}[number])
-            artifact = blocks.run_single_block(number,config,output,source,backend_factory=_backend,progress=progress,
-                                                validation_only=args.block_validation)
+            if number == 4 and args.profile_dir is not None:
+                from .cross_propagation import run_cross_only
+                artifact = run_cross_only(config,output,args.profile_dir,validation_only=args.block_validation)
+                progress.finish()
+            else:
+                source = getattr(args,{2:"endpoint_dir",3:"profile_dir",4:"bar_dir"}[number])
+                artifact = blocks.run_single_block(number,config,output,source,backend_factory=_backend,progress=progress,
+                                                    validation_only=args.block_validation)
             status = artifact["validation"]["overall_status"]
             print(f"Block {number} completed; validation status: {status}; outputs: {output}")
             return 3 if args.block_validation and status!="passed" else 0

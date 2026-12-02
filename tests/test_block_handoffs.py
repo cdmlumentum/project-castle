@@ -94,6 +94,54 @@ class BlockHandoffTests(unittest.TestCase):
     def endpoint(self):
         self.assertEqual(self.command('block1','--out',self.b1),0)
 
+    def test_cross_only_block4_uses_block2_without_mode_and_preserves_review(self):
+        from vlac.cross_propagation import load_cross_result
+        from vlac.propagate import propagate_state
+        self.endpoint()
+        self.assertEqual(self.command('block2','--endpoint-dir',self.b1,'--out',self.b2),0)
+        _,solution,_,upstream = load_block(self.b2,2,self.config)
+        expected = propagate_state(solution.z_m,solution.cross_coefficients,solution.wavelengths_m,
+            state='cross',settings=self.config.propagation)
+        before = (resolve_published(self.b2)/'block2_result.json').read_bytes()
+        with patch.object(cli,'_backend',side_effect=AssertionError('Cross-only propagation must not use MODE')):
+            self.assertEqual(self.command('block4','--profile-dir',self.b2,'--out',self.b4),0)
+        result = load_cross_result(self.b4,self.config)
+        self.assertEqual(result['propagation_states'],['cross'])
+        self.assertEqual(result['source']['sha256'],upstream['sha256'])
+        self.assertEqual(result['validation']['upstream_validation'],upstream['validation'])
+        self.assertEqual(result['validation']['overall_status'],'review')
+        self.assertEqual(result['validation']['fresh_fde_calls'],0)
+        for actual,wanted in zip(result['payload']['performance'],expected):
+            self.assertEqual(actual['state'],'cross')
+            for key in ('desired_power','undesired_power','guided_output_power','integration_steps'):
+                self.assertEqual(actual[key],wanted[key])
+        self.assertFalse((self.b4/'block4_result.json').exists())
+        self.assertFalse((self.b4/'bar_coefficients.csv').exists())
+        self.assertEqual((resolve_published(self.b4)/'input/block2_result.json').read_bytes(),before)
+        self.assertEqual((resolve_published(self.b2)/'block2_result.json').read_bytes(),before)
+        self.assertEqual(self.command('validate-block4','--profile-dir',self.b2,'--out',self.root/'validated_cross'),3)
+        path = resolve_published(self.b4)/'block4_cross_result.json'
+        corrupt = json.loads(path.read_text())
+        corrupt['payload']['performance'][0]['desired_power'] += .1
+        write_json(path,corrupt)
+        with self.assertRaisesRegex(ValueError,'corrupt'):
+            load_cross_result(self.b4,self.config)
+
+    def test_cross_only_rejects_corrupt_upstream_before_propagation(self):
+        self.endpoint()
+        self.assertEqual(self.command('block2','--endpoint-dir',self.b1,'--out',self.b2),0)
+        path = resolve_published(self.b2)/'block2_result.json'
+        raw = json.loads(path.read_text())
+        raw['payload']['solution']['objective'] += .5
+        write_json(path,raw)
+        with patch('vlac.cross_propagation.propagate_state',side_effect=AssertionError('Invalid input propagated')):
+            self.assertEqual(self.command('block4','--profile-dir',self.b2,'--out',self.b4),2)
+        self.assertFalse((self.b4/'latest.json').exists())
+
+    def test_block4_rejects_mixed_input_states(self):
+        with contextlib.redirect_stderr(io.StringIO()),self.assertRaises(SystemExit):
+            cli.main(['block4','--profile-dir',str(self.b2),'--bar-dir',str(self.b3)])
+
     def test_endpoint_inspection_files_and_complex_field_roundtrip(self):
         self.assertEqual(self.command('block1','--out',self.b1,backend=InspectionBackend),0)
         report = json.loads((self.b1/'endpoint_diagnostics.json').read_text())
