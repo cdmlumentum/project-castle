@@ -98,6 +98,7 @@ function vlac_raw(cfg,geometry,wavelength,upper_enabled,lower_enabled,compact) {
             mesh_name="vlac_local_"+num2str(old_mesh);
             if (getnamednumber(mesh_name)>0) { select(mesh_name); delete; }
         }
+        if (getnamednumber("vlac_stack_mesh")>0) { select("vlac_stack_mesh"); delete; }
         paper=0; if (isfield(cfg,"paper_reference")) { paper=cfg.paper_reference; }
         silica="SiO2_Malitson_1965"; nitride="Si3N4_Luke_2015_provisional";
         if (paper) { silica="VLAC_Paper1550_BottomOxide"; nitride="VLAC_Paper1550_SiN"; }
@@ -138,11 +139,15 @@ function vlac_raw(cfg,geometry,wavelength,upper_enabled,lower_enabled,compact) {
         set("y min bc","PML"); set("y max bc","PML");
         if (calibrated) {
             pml_autoscale_enabled=vlac_configure_pml(numerical.pml_layers);
+            common_mesh=0;
+            if (isfield(numerical,"local_mesh_policy")) {
+                common_mesh=(numerical.local_mesh_policy=="common_core_gap_v1");
+            }
             if ((numerical.local_dx_m>0)|(numerical.local_dy_m>0)) {
                 for (guide_index=1:2) {
                     active=lower_enabled; center_x=0; center_y=geometry.h_wg_m/2; guide_width=geometry.w2_m;
                     if (guide_index==2) { active=upper_enabled; center_x=upper_x; center_y=upper_y+geometry.h_wg_m/2; guide_width=geometry.w1_m; }
-                    if (active) {
+                    if (active|common_mesh) {
                         addmesh; set("name","vlac_local_"+num2str(guide_index));
                         set("x",center_x); set("x span",guide_width+2*numerical.local_padding_m);
                         set("y",center_y); set("y span",geometry.h_wg_m+2*numerical.local_padding_m);
@@ -155,6 +160,24 @@ function vlac_raw(cfg,geometry,wavelength,upper_enabled,lower_enabled,compact) {
                     }
                 }
                 select("FDE");
+            }
+            if (common_mesh) {
+                if (numerical.stack_dy_m>0) {
+                    bottom=-numerical.local_padding_m;
+                    top=upper_y+geometry.h_wg_m+numerical.local_padding_m;
+                    addmesh; set("name","vlac_stack_mesh");
+                    set("x",0); set("x span",xspan);
+                    set("y",(bottom+top)/2); set("y span",top-bottom);
+                    set("z",0); set("z span",1e-6);
+                    set("override x mesh",0); set("override y mesh",1); set("override z mesh",0);
+                    set("set maximum mesh step",1); set("dy",numerical.stack_dy_m);
+                }
+                select("FDE");
+                smallest=min([numerical.dx_m,numerical.dy_m]);
+                if (numerical.local_dx_m>0) { smallest=min([smallest,numerical.local_dx_m]); }
+                if (numerical.local_dy_m>0) { smallest=min([smallest,numerical.local_dy_m]); }
+                if (numerical.stack_dy_m>0) { smallest=min([smallest,numerical.stack_dy_m]); }
+                set("min mesh step",smallest/10);
             }
         }
         setanalysis("wavelength",wavelength);
@@ -196,6 +219,13 @@ function vlac_raw(cfg,geometry,wavelength,upper_enabled,lower_enabled,compact) {
                     mesh_info.maximum_dx_m=max(x(2:length(x))-x(1:(length(x)-1)));
                     mesh_info.minimum_dy_m=min(y(2:length(y))-y(1:(length(y)-1)));
                     mesh_info.maximum_dy_m=max(y(2:length(y))-y(1:(length(y)-1)));
+                    if (calibrated) {
+                        if (isfield(numerical,"local_mesh_policy")) {
+                            if (numerical.local_mesh_policy=="common_core_gap_v1") {
+                                mesh_info.grid_x_m=x; mesh_info.grid_y_m=y;
+                            }
+                        }
+                    }
                     snapshot.mesh=mesh_info;
                     snapshot.neff=getdata(card,"neff");
                     snapshot.ex=ex/field_norm; snapshot.ey=ey/field_norm;

@@ -1,5 +1,8 @@
 # Native MODE development and execution
 
+For the explicit common-core/gap local mesh alternative and its separately
+budgeted assessment, see [local-core-gap-mesh.md](local-core-gap-mesh.md).
+
 For the explicitly named local full-domain endpoint ratio alternative and its
 conditional Block 2 gate, see [full-domain ratio refinement](full-domain-ratio.md).
 

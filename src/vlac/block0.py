@@ -112,6 +112,20 @@ class SolverProfile:
     tracking_y_max_m: float = 0.
     tracking_nx: int = 0
     tracking_ny: int = 0
+    # Explicit alternative; legacy certificates retain their original geometry.
+    local_mesh_policy: str = 'active_ridges_v1'
+    stack_dy_m: float = 0.
+
+    def __post_init__(self):
+        if self.local_mesh_policy not in ('active_ridges_v1', 'common_core_gap_v1'):
+            raise ValueError('Unknown local mesh policy.')
+        if any(not math.isfinite(v) or v < 0 for v in
+               (self.local_dx_m, self.local_dy_m, self.stack_dy_m, self.local_padding_m)):
+            raise ValueError('Local mesh steps/padding must be finite and nonnegative.')
+        if self.stack_dy_m and self.local_mesh_policy != 'common_core_gap_v1':
+            raise ValueError('Stack override requires common_core_gap_v1.')
+        if self.local_mesh_policy == 'common_core_gap_v1' and not (self.local_dx_m and self.stack_dy_m):
+            raise ValueError('Common core/gap mesh requires positive core dx and stack dy.')
 
     @property
     def nx(self):
@@ -367,7 +381,10 @@ class NativeEvaluator:
             self.backend._budget().consume(reserved)
             raise
         elapsed = time.perf_counter()-started
-        self.backend._budget().consume(int(scalar(value.get('solves', 0))))
+        charged = int(scalar(value.get('solves', 0)))
+        if not bool(scalar(value['ok'])):
+            charged = max(charged, reserved)  # Failed native packets can omit partial solves.
+        self.backend._budget().consume(charged)
         if not bool(scalar(value['ok'])):
             raise RuntimeError('Block 0 MODE sample failed: '+value.get('error', 'unknown'))
         modes = list(value['modes'])
@@ -732,7 +749,7 @@ def validate_certificate(config, certificate):
         raise ValueError('Block 0 certificate is missing passing envelope assessments.')
     for kind, raw in [*certificate['profiles'].items(), *certificate['reference_profiles'].items()]:
         p = SolverProfile(**raw)
-        numbers = list(asdict(p).values())
+        numbers = [v for k, v in asdict(p).items() if k != 'local_mesh_policy']
         if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in numbers):
             raise ValueError('Non-finite Block 0 profile.')
         if (p.dx_m <= 0 or p.dy_m <= 0 or p.x_span_m <= 0 or p.y_min_m >= -config.geometry.box_thickness_m
@@ -764,11 +781,11 @@ def certified_profile(config, kind):
 
 def mesh_override_script(profile, geometry, include_upper, include_lower):
     """The original Python adapter uses the same override geometry as LSF."""
-    if not (profile.local_dx_m or profile.local_dy_m):
+    if not (profile.local_dx_m or profile.local_dy_m or profile.stack_dy_m):
         return []
     lines = []
     for index, enabled in enumerate((include_lower, include_upper)):
-        if not enabled:
+        if not enabled and profile.local_mesh_policy != 'common_core_gap_v1':
             continue
         x = geometry.d_c2c_m if index else 0.
         y = geometry.upper_bottom_y_m+geometry.h_wg_m/2 if index else geometry.h_wg_m/2
@@ -783,6 +800,18 @@ def mesh_override_script(profile, geometry, include_upper, include_lower):
             values.append(('dy', profile.local_dy_m))
         lines.append(f'addmesh; set("name","vlac_local_{index+1}");')
         lines.extend(f'set("{key}",{value:.16g});' for key, value in values)
+    if profile.stack_dy_m:
+        bottom = -profile.local_padding_m
+        top = geometry.upper_bottom_y_m+geometry.h_wg_m+profile.local_padding_m
+        lines += ['addmesh; set("name","vlac_stack_mesh");',
+                  f'set("x",0); set("x span",{profile.x_span_m:.16g});',
+                  f'set("y",{(bottom+top)/2:.16g}); set("y span",{top-bottom:.16g});',
+                  'set("z",0); set("z span",1e-6);',
+                  'set("override x mesh",0); set("override y mesh",1); set("override z mesh",0);',
+                  f'set("set maximum mesh step",1); set("dy",{profile.stack_dy_m:.16g});']
+    if profile.local_mesh_policy == 'common_core_gap_v1':
+        steps = [v for v in (profile.local_dx_m, profile.local_dy_m, profile.stack_dy_m) if v]
+        lines += ['select("FDE");', f'set("min mesh step",{min(steps)/10:.16g});']
     return lines+['select("FDE");']
 
 

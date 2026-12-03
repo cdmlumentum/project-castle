@@ -963,6 +963,9 @@ def _main(argv: list[str] | None = None) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments and arguments[0] == 'local-mesh-study':
+        from .local_mesh_study import main as local_mesh_study
+        return local_mesh_study(arguments[1:])
     if arguments and arguments[0] == 'ratio-refine':
         from .ratio_refinement import main as ratio_refine
         return ratio_refine(arguments[1:])

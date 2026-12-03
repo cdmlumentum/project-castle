@@ -1,5 +1,15 @@
 # Simulation source register
 
+## Common core/gap mesh assessment (2026-12-03)
+
+Ansys [FDE mesh controls](https://optics.ansys.com/hc/en-us/articles/360034916973-FDE-solver-Simulation-object)
+and [local overrides](https://optics.ansys.com/hc/en-us/articles/360034901833-Mesh-override-Simulation-Object)
+document nonuniform Cartesian FDE meshes, independent axis overrides, the global
+minimum-step constraint and actual cell counts. The common disabled-ridge mesh,
+gap band, cache dependency policy and scoped acceptance sequence are named
+project methods, not claims attributed to the device papers. See
+[scope and validation](../methods/local-core-gap-mesh.md).
+
 ## Paper-reference single-point reconstruction (2026-12-02)
 
 - REF-004 sections 2-4, figures 1 and 4 supply the 1550 nm film/liquid index

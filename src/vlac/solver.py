@@ -510,6 +510,12 @@ class LumapiBackend:
         """Cache the physical eigenproblem, independent of tracking references."""
         cells = self._mesh_cell_counts(mesh_accuracy) if mesh_cells_override is None else mesh_cells_override
         rects = self._active_rectangles(geometry, include_upper, include_lower)
+        profile = self._numerical_profile()
+        mesh_geometry = None
+        if profile is not None and profile.local_mesh_policy == 'common_core_gap_v1':
+            # Disabled optical ridges still place numerical override regions.
+            mesh_geometry = [geometry.w1_m, geometry.w2_m, geometry.d_c2c_m,
+                             geometry.h_wg_m, geometry.h_gap_m]
         key = stable_key({
             "provenance": optical_identity(self.config),
             "kind": "raw_eigenmodes_explicit_xy_v23", "rectangles": [asdict(r) for r in rects],
@@ -519,6 +525,7 @@ class LumapiBackend:
             "tracking_grid": [self.config.solver.tracking_grid_nx, self.config.solver.tracking_grid_ny],
             "materials": self._material_signature(),
             "block0_profile": self._numerical_profile_identity(),
+            "common_mesh_geometry": mesh_geometry,
         })
         if not hasattr(self, "_raw_memory"):
             self._raw_memory = OrderedDict()
@@ -603,7 +610,7 @@ class LumapiBackend:
         ready = (getattr(self, "_project_ready", False)
                  and getattr(self, "_project_signature", None) == signature
                  and self.config.solver.reuse_mode_project)
-        if profile is not None and (profile.local_dx_m or profile.local_dy_m):
+        if profile is not None and (profile.local_dx_m or profile.local_dy_m or profile.stack_dy_m):
             ready = False
         with self._timed("geometry_setup"):
             if not ready:
