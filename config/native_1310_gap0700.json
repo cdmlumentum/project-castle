@@ -54,8 +54,8 @@
     "sin_absolute_index_offset": 0.0,
     "sin_index_sensitivity_offsets": [],
     "sin_extinction_csv": null,
-    "liquid_cross_n": 1.55,
-    "liquid_bar_n": 1.37,
+    "liquid_cross_n": 1.6,
+    "liquid_bar_n": 1.4,
     "liquid_dispersion_csv": null,
     "material_fit_max_coefficients": 10,
     "temperature_k": 300.0
