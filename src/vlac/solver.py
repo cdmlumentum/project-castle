@@ -908,6 +908,9 @@ vlac_mode_data.cards=vlac_cards;
         if profile is None and self.config.solver.calibration:
             from .block0 import certified_profile
             profile = certified_profile(self.config, 'coupled')
+        if profile is None and self.config.solver.local_mesh_policy is not None:
+            from .block0 import user_local_profile
+            profile=user_local_profile(self.config,self.mesh_accuracy)
         return profile
 
     def _numerical_profile_identity(self):

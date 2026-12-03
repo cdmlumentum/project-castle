@@ -282,6 +282,11 @@ def _run_endpoint_only(
             "files": files,
             "diagnostics": block_artifact['validation']['diagnostics'],
         }
+        if config.solver.local_mesh_policy is not None:
+            summary.update(status='review',numerical_resolution=block_artifact['validation']['numerical_resolution'])
+            summary['files'].update({name:str(output/name) for name in
+                ('endpoint_full_domain_samples.json','endpoint_full_domain_history.json',
+                 'endpoint_full_domain_verification.json','endpoint_local_mesh_audits.json')})
         (output / "endpoint_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         metadata = {
             "command": "vlac endpoint", "created_utc": datetime.now(timezone.utc).isoformat(),
@@ -289,6 +294,8 @@ def _run_endpoint_only(
             "backend": "Ansys Lumerical MODE/FDE via Python API", "endpoint_search_method": endpoint.search_method,
             "config": config.as_dict(), "progress_status": str(progress.status_path),
         }
+        if hasattr(backend,'_budget'):
+            metadata['charged_fde_calls']=backend._budget().solves
         (output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
         progress.checkpoint("endpoint_search", summary)
         progress.update(1, detail=f"block-1 outputs saved to {output}")

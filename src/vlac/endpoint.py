@@ -327,6 +327,9 @@ def search_endpoints(
     backend, config: WorkflowConfig, bank: MaterialBank, *, progress=None, output_dir=None
 ) -> EndpointSearchResult:
     """Dispatch to the configured Python endpoint search."""
+    if config.endpoint_search.method == 'full_domain_local_mesh_v1':
+        from .full_domain_endpoint import search_endpoints_full_domain
+        return search_endpoints_full_domain(backend,config,bank,progress=progress,output_dir=output_dir)
     if config.endpoint_search.method == "adaptive_1d":
         from .adaptive_endpoint import search_endpoints_adaptive
         return search_endpoints_adaptive(backend, config, bank, progress=progress, output_dir=output_dir)

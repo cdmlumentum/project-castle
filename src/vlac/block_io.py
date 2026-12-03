@@ -74,6 +74,9 @@ def physics_signature(config, block):
         signature['isolated_reference'] = config.solver.isolated_reference
     if config.solver.calibration is not None:
         signature['block0_certificate_id'] = config.solver.calibration['certificate_id']
+    if config.solver.local_mesh_policy is not None:
+        signature['user_local_mesh']={k:raw['solver'][k] for k in
+            ('local_mesh_policy','local_dx_m','local_dy_m','local_mesh_padding_m')}
     if block>=2:
         if config.optimizer.coupling_sampling != 'full_offset_rows_v1':
             signature['coupling_sampling'] = {

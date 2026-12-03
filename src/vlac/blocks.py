@@ -59,6 +59,11 @@ def export_endpoint(output,config,endpoint,*,backend_name,source=None,backend=No
     report = {'block':1,'status':'passed','execution_completed':True,'search_converged':endpoint.converged,
               'scope':'endpoint constraints and completed search verification; no global optimality claim',
               'endpoint_constraint_verification':constraints}
+    if config.solver.local_mesh_policy is not None:
+        report.update(status='review',numerical_resolution={
+            'status':'review','scope':'User-selected local resolution; transverse convergence not established',
+            'policy':config.solver.local_mesh_policy,'dx_m':config.solver.local_dx_m,'dy_m':config.solver.local_dy_m,
+            'block0_certificate_issued':False})
     if calibration_check is not None:
         report['block0_verification'] = calibration_check
     from .endpoint_diagnostics import export_endpoint_diagnostics
@@ -74,6 +79,8 @@ def export_endpoint(output,config,endpoint,*,backend_name,source=None,backend=No
                'cross_state_sign_verification':constraints['cross_state_sign_verification'],
                'endpoint_constraint_verification':constraints,'converged':endpoint.converged}
     summary['diagnostics'] = report['diagnostics']
+    if config.solver.local_mesh_policy is not None:
+        summary.update(status='review',numerical_resolution=report['numerical_resolution'])
     write_json(out/'endpoint_summary.json',summary)
     report['overall_status'] = overall_status(report)
     write_json(out/'block1_summary.json',report)

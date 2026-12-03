@@ -156,6 +156,19 @@ def base_profiles(config):
             'isolated': SolverProfile(x_span_m=max(g.w1_max_m, g.w1_lower_m)+2*g.domain_margin_x_m, **values)}
 
 
+def user_local_profile(config, mesh_accuracy=None, *, compact=False):
+    """Explicit user resolution; never a Block 0 certificate or a passed study."""
+    s=config.solver
+    if s.local_mesh_policy is None:
+        return None
+    p=base_profiles(config)['isolated' if compact else 'coupled']
+    factor=2.**((s.mesh_accuracy if mesh_accuracy is None else mesh_accuracy)-s.mesh_accuracy)
+    return replace(p,dx_m=p.dx_m/factor,dy_m=p.dy_m/factor,
+                   local_mesh_policy=s.local_mesh_policy,local_dx_m=s.local_dx_m/factor,
+                   local_dy_m=s.local_dy_m/factor,stack_dy_m=s.local_dy_m/factor,
+                   local_padding_m=s.local_mesh_padding_m)
+
+
 def margins(config, profile, kind, factor=1.):
     g = config.geometry
     envelope = max(g.w1_max_m, g.w1_lower_m)

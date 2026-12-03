@@ -164,7 +164,39 @@ class NativeLumapiBackend(LumapiBackend):
                                            x_span_m=self.x_span_m, y_min_m=self.y_min_m, y_max_m=self.y_max_m)
             payload['compact_profile'].update(mesh_cells_x=float(compact['mesh_cells_x']), mesh_cells_y=float(compact['mesh_cells_y']))
             payload['block0_certificate_id'] = cfg.solver.calibration['certificate_id']
+        elif cfg.solver.local_mesh_policy is not None:
+            from .block0 import user_local_profile
+            payload['full_profile']=user_local_profile(cfg,mesh_accuracy).native()
+            payload['compact_profile']=user_local_profile(cfg,mesh_accuracy,compact=True).native()
+            payload['numerical_resolution_scope']='user_selected_not_converged'
         return payload
+
+    def require_shared_raw_mesh(self, packets, geometry=None):
+        """Validate actual grids before subtracting isolated/coupled eigenvalues."""
+        if self.config.solver.local_mesh_policy is None:
+            return None
+        meshes=[packet['items'][0]['mesh'] for packet in packets]
+        identity=[]
+        for axis in ('x','y'):
+            arrays=[np.asarray(m['grid_'+axis+'_m'],dtype=float).ravel() for m in meshes]
+            if any(v.size<3 or not np.all(np.isfinite(v)) or np.any(np.diff(v)<=0) for v in arrays):
+                raise ValueError('Missing/invalid actual local mesh coordinates.')
+            if any(v.shape!=arrays[0].shape or not np.allclose(v,arrays[0],rtol=0.,atol=1e-18) for v in arrays[1:]):
+                raise ValueError('Local mesh mismatch between native optical references.')
+            identity.append(arrays[0].tolist())
+        if geometry is not None:
+            def maximum_inside(v,lo,hi):
+                mask=(v[:-1]>=lo-1e-18)&(v[1:]<=hi+1e-18)
+                return np.max(np.diff(v)[mask]) if np.any(mask) else float('inf')
+            x,y=[np.asarray(v) for v in identity]
+            g=geometry;s=self.config.solver
+            steps=[maximum_inside(x,c-w/2,c+w/2) for c,w in ((0.,g.w2_m),(g.d_c2c_m,g.w1_m))]
+            if (max(steps)>s.local_dx_m*1.02 or
+                    maximum_inside(y,0.,2*g.h_wg_m+g.h_gap_m)>s.local_dy_m*1.02):
+                raise ValueError('Actual native core/gap mesh exceeds the requested local steps.')
+        return {'passed':True,'coordinate_id':stable_key(identity),
+                'actual_mesh_cells_x':float(scalar(meshes[0]['actual_mesh_cells_x'])),
+                'actual_mesh_cells_y':float(scalar(meshes[0]['actual_mesh_cells_y']))}
 
     def _call_native(self, function, arguments, *, mesh_accuracy=None):
         if function not in {"vlac_raw", "vlac_isolated", "vlac_coefficients", "vlac_profile",
@@ -325,6 +357,7 @@ class NativeLumapiBackend(LumapiBackend):
             if cached is not None:
                 return cached
         raw = self._raw_packets([self._raw_request(geometry, wavelength_m, u, l) for u,l in ((1,0),(0,1),(1,1))])
+        self.require_shared_raw_mesh(raw,geometry)
         value = self._call_native("vlac_coefficients_from_raw", [float(wavelength_m), pack_references(references),
             np.array([[complex(previous_kappa or 0)]]), float(previous_kappa is not None), *raw])
         reference = value["reference"]
@@ -344,6 +377,7 @@ class NativeLumapiBackend(LumapiBackend):
         from .tracking import select_isolated, require_candidate, CandidateRejected, require_anchor_match
         from .modes import select_supermode_pair, extract_coupling, field_overlap
         raw = self._raw_packets([self._raw_request(geometry,wavelength,u,l) for u,l in ((1,0),(0,1),(1,1))])
+        self.require_shared_raw_mesh(raw,geometry)
         candidates = [[snapshot_from_native(v) for v in packet['items'][:int(scalar(packet['n']))]] for packet in raw]
         upper, u_overlap = select_isolated(candidates[0],references,'upper',self.config)
         lower, l_overlap = select_isolated(candidates[1],references,'lower',self.config)

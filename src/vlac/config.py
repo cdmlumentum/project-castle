@@ -125,6 +125,11 @@ class SolverConfig:
     coefficient_convergence_relative_tolerance: float = 0.05
     # A complete, self-contained Block 0 certificate; absent in legacy configs.
     calibration: dict | None = None
+    # User-selected local resolution, explicitly distinct from certification.
+    local_mesh_policy: str | None = None
+    local_dx_m: float = 0.
+    local_dy_m: float = 0.
+    local_mesh_padding_m: float = .4e-6
 
 
 @dataclass
@@ -448,8 +453,17 @@ class WorkflowConfig:
                 raise ValueError('warn_exploratory requires guarded monotone/sequential Powell, <=6 total evaluations, no optimization refinements, <=120 solves and <=2700 seconds.')
         if isinstance(s.tracking_recovery_depth,bool) or not isinstance(s.tracking_recovery_depth,int) or not 0<=s.tracking_recovery_depth<=5:
             raise ValueError('tracking_recovery_depth must be an integer from 0 to 5.')
-        if e.method not in {"adaptive_1d", "python_grid", "python_pso"}:
-            raise ValueError("endpoint_search.method must be adaptive_1d, python_grid or python_pso.")
+        if e.method not in {"adaptive_1d", "python_grid", "python_pso", "full_domain_local_mesh_v1"}:
+            raise ValueError("Unknown endpoint_search.method.")
+        if s.local_mesh_policy is not None:
+            if (s.local_mesh_policy != 'common_core_gap_v1' or s.engine != 'native'
+                    or s.calibration is not None or s.endpoint_compact_x
+                    or e.method != 'full_domain_local_mesh_v1'):
+                raise ValueError('User local mesh requires native full_domain_local_mesh_v1, full endpoints, and no borrowed certificate.')
+            if any(not math.isfinite(v) or v <= 0 for v in (s.local_dx_m,s.local_dy_m,s.local_mesh_padding_m)):
+                raise ValueError('Local mesh steps and padding must be finite and positive.')
+        elif s.local_dx_m or s.local_dy_m or e.method == 'full_domain_local_mesh_v1':
+            raise ValueError('Local steps/full-domain local search require an explicit local mesh policy.')
         if e.method == "adaptive_1d" and not s.endpoint_compact_x:
             raise ValueError("adaptive_1d requires solver.endpoint_compact_x=true.")
         if not (isinstance(e.adaptive_initial_widths, int) and isinstance(e.adaptive_max_widths, int)

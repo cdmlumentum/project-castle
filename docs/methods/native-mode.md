@@ -2,6 +2,8 @@
 
 For the explicit common-core/gap local mesh alternative and its separately
 budgeted assessment, see [local-core-gap-mesh.md](local-core-gap-mesh.md).
+The user-selected 10/10 nm Block 1 alternative and geometry-specific lower-mode
+references are documented in [full-domain-local-endpoints.md](full-domain-local-endpoints.md).
 
 For the explicitly named local full-domain endpoint ratio alternative and its
 conditional Block 2 gate, see [full-domain ratio refinement](full-domain-ratio.md).

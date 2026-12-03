@@ -82,7 +82,7 @@
       1.5
     ],
     "domain_margin_y_bottom_m": 5e-07,
-    "endpoint_compact_x": true,
+    "endpoint_compact_x": false,
     "tracking_grid_nx": 144,
     "tracking_grid_ny": 72,
     "minimum_te_fraction": 0.45,
@@ -98,7 +98,11 @@
     "zero_mode_retries": 1,
     "engine": "native",
     "isolated_reference": "retained_slabs_v1",
-    "coupling_branch_policy": "principal_positive_root_v1"
+    "coupling_branch_policy": "principal_positive_root_v1",
+    "local_mesh_policy": "common_core_gap_v1",
+    "local_dx_m": 1e-08,
+    "local_dy_m": 1e-08,
+    "local_mesh_padding_m": 4e-07
   },
   "optimizer": {
     "method": "sequential_17_anchor_v1",
@@ -121,7 +125,7 @@
     "adaptive_offset_initial_samples": 5
   },
   "endpoint_search": {
-    "method": "adaptive_1d",
+    "method": "full_domain_local_mesh_v1",
     "pso_generation_size": 8,
     "pso_max_generations": 15,
     "pso_tolerance": 0.0,
@@ -191,9 +195,9 @@
     "reference_sentinels": 4
   },
   "execution": {
-    "max_solves": 12000,
-    "max_seconds": 14400,
-    "resume": true,
+    "max_solves": 600,
+    "max_seconds": 21600,
+    "resume": false,
     "native_batch_size": 4,
     "reuse_verification": true
   },
