@@ -124,5 +124,22 @@ class FullDomainEndpointTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'requested local'):
             backend.require_shared_raw_mesh([packet(x[::5],y[::5]),packet(x[::5],y[::5])],g)
 
+    def test_cli_publishes_complex_preflight_without_dropping_imaginary_parts(self):
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+        from vlac import cli
+        backend=SyntheticDirectBackend(self.config)
+        with tempfile.TemporaryDirectory() as folder,patch('vlac.endpoint_diagnostics.profile_packet',return_value={'SYNTHETIC_TEST_ONLY':True}):
+            result=search_endpoints_full_domain(backend,self.config,self.bank,output_dir=Path(folder)/'search')
+            result.search_summary['endpoint_consistency']['coefficients']={'kappa':3.+2e-6j}
+            config_path=Path(folder)/'config.json';config_path.write_text(json.dumps(self.config.as_dict()))
+            stub=SimpleNamespace(backend_name='SYNTHETIC_TEST_ONLY',preflight=lambda wave:None)
+            with patch.object(cli,'_backend',return_value=nullcontext(stub)),patch.object(cli,'search_endpoints',return_value=result),patch.object(cli,'build_material_bank',return_value=self.bank),patch('vlac.endpoint_diagnostics.export_endpoint_diagnostics',return_value={'SYNTHETIC_TEST_ONLY':True}):
+                output=cli.run_endpoint_only(config_path,Path(folder)/'export')
+            summary=json.loads((output/'endpoint_summary.json').read_text())
+            self.assertEqual(summary['search_summary']['endpoint_consistency']['coefficients']['kappa'],{'real':3.,'imag':2e-6})
+            self.assertEqual(summary['status'],'review')
+            self.assertEqual(json.loads((output/'latest.json').read_text())['status'],'complete')
+
 
 if __name__=='__main__':unittest.main()

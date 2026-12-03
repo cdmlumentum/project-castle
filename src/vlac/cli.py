@@ -287,7 +287,7 @@ def _run_endpoint_only(
             summary['files'].update({name:str(output/name) for name in
                 ('endpoint_full_domain_samples.json','endpoint_full_domain_history.json',
                  'endpoint_full_domain_verification.json','endpoint_local_mesh_audits.json')})
-        (output / "endpoint_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        write_json(output / "endpoint_summary.json", summary)
         metadata = {
             "command": "vlac endpoint", "created_utc": datetime.now(timezone.utc).isoformat(),
             "config_path": str(Path(config_path).resolve()),
