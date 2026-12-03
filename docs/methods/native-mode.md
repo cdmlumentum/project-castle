@@ -1,5 +1,8 @@
 # Native MODE development and execution
 
+For the explicitly named local full-domain endpoint ratio alternative and its
+conditional Block 2 gate, see [full-domain ratio refinement](full-domain-ratio.md).
+
 For the opt-in 1550 nm paper-reference material/stack model and a direct
 fixed-width endpoint beta plot, see [paper-reference-1550.md](paper-reference-1550.md).
 The existing standard configs remain unchanged.

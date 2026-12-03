@@ -963,6 +963,9 @@ def _main(argv: list[str] | None = None) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments and arguments[0] == 'ratio-refine':
+        from .ratio_refinement import main as ratio_refine
+        return ratio_refine(arguments[1:])
     if arguments and arguments[0] == 'endpoint-betas':
         from .fixed_endpoint_betas import main as fixed_endpoint_betas
         return fixed_endpoint_betas(arguments[1:])

@@ -42,7 +42,7 @@ def implementation_identity(family='optical'):
     names = ['geometry.py', 'materials.py', 'paper_reference.py', 'modes.py', 'solver.py', 'native_backend.py',
              'native/vlac_core.lsf', 'tracking.py', 'numerical_policies.py']
     if family == 'workflow':
-        names += ['spectral.py', 'profiles.py', 'targets.py', 'coupling_capacity.py', 'adaptive_coupling.py', 'optimize.py', 'sequential.py', 'sweep_anchored.py', 'sequential_anchors.py', 'monotone.py', 'profile_planning.py', 'adaptive_endpoint.py', 'characterize.py', 'propagate.py']
+        names += ['spectral.py', 'profiles.py', 'targets.py', 'coupling_capacity.py', 'adaptive_coupling.py', 'optimize.py', 'sequential.py', 'sweep_anchored.py', 'sequential_anchors.py', 'monotone.py', 'profile_planning.py', 'adaptive_endpoint.py', 'ratio_refinement.py', 'characterize.py', 'propagate.py']
     return digest({name: sha256(files('vlac').joinpath(name).read_bytes().replace(b'\r\n', b'\n')).hexdigest()
                    for name in names})
 
