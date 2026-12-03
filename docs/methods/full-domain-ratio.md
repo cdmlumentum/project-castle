@@ -40,3 +40,43 @@ locations, freezes widths before offset fitting, and performs the configured
 offset/coefficient refinements without a soft completion deferral. Local ratio
 success cannot establish full-profile capacity, mesh convergence throughout
 the taper, propagation performance, or physical device validation.
+
+## Licensed diagnostic outcome, December 2–3, 2026
+
+The isolated run `outputs/block1_ratio_full_1310_gap0700_20261202_run01`
+used source `115be91793dc4704704519dd9899bbe608d1dc7c`. With the original
+candidate widths held fixed, the measured ratios were:
+
+| Nominal uniform mesh | Fixed-seed diagnostic R |
+| --- | ---: |
+| 528 × 208 | 0.50524493 |
+| 1056 × 208 | 0.50459383 |
+| 528 × 416 | 0.47924491 |
+| 1056 × 416 | 0.46828595 |
+| 2112 × 832 | 0.46064675 |
+| 4224 × 1664 | Input section only; ratio unavailable |
+
+The final configured 8x input sample still differed from 4x by
+274.145685 rad/m in detuning, or 0.411218527 rad over 1.5 mm, exceeding the
+existing 0.02 rad phase-error limit. Its maximum real-neff discrepancy was
+6.67049e-5 versus the 2e-5 limit. Extraction flags, polarization and field
+overlap remained acceptable; minimum power overlap was 0.999985975. Thus one
+mandatory section already prevented the all-section comparison from passing.
+The remaining owned solver tree was intentionally stopped after this decisive
+failure, preserving the completed fields. This was not a solver crash or a
+relaxed acceptance criterion.
+
+Elapsed time was 3 h 0 min 26 s, within the original four-hour deadline. Sixteen
+native sections plus preflight completed 49 fresh FDE calls; the interrupted
+reservation was conservatively charged eight more, giving 57 charged calls.
+The isolated SQLite cache passed quick_check and held no optical rows; the
+native evidence is in the immutable attempt's NPZ files, with a checksum
+manifest in `numerical_blocker.json`.
+
+The run is incomplete with a numerical blocker. No new endpoint width search,
+fresh cross/bar endpoint verification, domain-padding checks, Block 1 handoff
+or Block 2 was completed. The aligned seed was not reoptimized after mesh
+changes; these numbers are not an established global kappa maximum or an
+optimized achievable ratio. They do not establish that R=0.5 is infeasible.
+A revised convergence strategy and budget are needed before endpoint retuning.
+No full-envelope transverse-convergence or physical-validation claim is made.
